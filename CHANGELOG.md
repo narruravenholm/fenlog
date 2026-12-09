@@ -8,6 +8,15 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Changed
+
+- Branding (Fenlog design, section 15): remaining visible "Chroninkle" text
+  is now "Fenlog": About credits (Chroninkle by mach1na, Followup by ALXV
+  Labs, GPLv3), the setup portal page title/logo text (webserver source; the
+  portal bundle in `components/wifi_service/portal/` must be rebuilt with
+  `npm run build` and copied), the boot log line and the user manual.
+  Splash, onboarding and hotspot name are covered by section 1.
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens
