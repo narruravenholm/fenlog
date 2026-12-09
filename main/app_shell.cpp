@@ -22,6 +22,7 @@
 #include "esp_partition.h"
 #include "esp_system.h"
 #include "feedback_service.h"
+#include "power_runtime.h"
 #include "footer_runtime.h"
 #include "chroninkle_task_config.h"
 #include "freertos/FreeRTOS.h"
@@ -1480,7 +1481,9 @@ void HandleGeminiEvent(const gemini_service::Event& event, void*)
     const bool was_ready = s_gemini_ready.exchange(ready, std::memory_order_relaxed);
     if (ready && !was_ready) {
         PlayFeedback(feedback_service::FeedbackEvent::kGeminiConnected);
-        (void)transcription_retry_service::RetryPending();
+        if (power_runtime::SyncAllowed()) {
+            (void)transcription_retry_service::RetryPending();
+        }
     }
 
     const esp_err_t status_bar_err =
@@ -1522,7 +1525,10 @@ void HandleWifiEvent(const wifi_service::Event& event, void*)
         // fires on the very first boot-time authentication. Retry directly off the Wi-Fi
         // reconnect edge too -- RetryPending() is a no-op if nothing is pending or a batch
         // is already in flight, so firing from both edges is safe.
-        (void)transcription_retry_service::RetryPending();
+        // Battery board: never while locked, and not below 15 % battery.
+        if (power_runtime::SyncAllowed()) {
+            (void)transcription_retry_service::RetryPending();
+        }
     }
 
     // Region scope, not screen scope. Wi-Fi events fire during and right after the page
@@ -1753,8 +1759,14 @@ void HandlePowerKeyPress(power_key_runtime::Press press, void*)
         ESP_LOGW(kTag, "Power key lock toggle failed: %s", esp_err_to_name(err));
         return;
     }
-    PlayFeedback(was_active ? feedback_service::FeedbackEvent::kUnlock
-                            : feedback_service::FeedbackEvent::kLock);
+    // Battery board: no lock sound (the amp stays quiet when the device goes to rest).
+    if (was_active) {
+        PlayFeedback(feedback_service::FeedbackEvent::kUnlock);
+        // Retries were held back while locked; catch up now.
+        if (s_wifi_connected.load(std::memory_order_relaxed) && power_runtime::SyncAllowed()) {
+            (void)transcription_retry_service::RetryPending();
+        }
+    }
 }
 
 void HandleButtonEvent(const button_service::ButtonEventInfo& event, void*)
@@ -2232,6 +2244,7 @@ void Run()
     PlayFeedback(feedback_service::FeedbackEvent::kStartup);
     InitImuService();
     InitDeviceSleepRuntime();
+    power_runtime::Init();
     InitTimezoneService();
     InitRecordingArchiveService();
     InitTopicService();

@@ -8,6 +8,15 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Changed
+
+- Power & battery (Fenlog design, section 13): CPU frequency scaling
+  80-240 MHz (`CONFIG_PM_ENABLE`; auto light sleep opt-in via
+  `CHRONINKLE_PM_AUTO_LIGHT_SLEEP`), Wi-Fi modem sleep (WIFI_PS_MIN_MODEM),
+  light sleep after 15 min instead of 30, no transcription retries while
+  locked or below 15 % battery (caught up on unlock), no lock sound, and an
+  hourly `fenlog/battery.csv` log on the SD card.
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens

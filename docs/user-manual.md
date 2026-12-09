@@ -381,9 +381,15 @@ on the Home screen in one step rather than needing a second press.
 **Auto-sleep** (when you're not locked, but the device has just been left
 alone): after about 3 minutes of no motion, the screen goes to sleep —
 it freezes on whatever was last shown rather than blanking, so it still
-reads as "resting," not "off" or broken. After about 30 minutes of
-continued inactivity, the device goes into a deeper low-power sleep and
-disconnects WiFi; press the Record button or PWR to wake it back up.
+reads as "resting," not "off" or broken. After about 15 minutes of
+continued inactivity, the device goes into a deeper low-power
+sleep and disconnects WiFi; press the Record button or PWR to wake it back up.
+
+**Saving battery**: while the device is locked it does no network work —
+waiting transcriptions are retried when you unlock it. Below 15 % battery
+(and not on USB) it skips them too. Locking makes no sound. The device
+writes one line per hour to `fenlog/battery.csv` on the SD card (time,
+battery %, active/idle/locked, USB) so battery use can be checked.
 
 ## Shutting down and charging
 

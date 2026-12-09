@@ -71,12 +71,21 @@ menu "Chroninkle Settings"
     config CHRONINKLE_AUTO_SLEEP_LIGHT_SLEEP_TIMEOUT_SECONDS
         int "Light sleep timeout"
         range 0 86400
-        default 1800
+        default 900
         help
             Seconds of IMU-detected inactivity before the ESP32-S3 enters light
-            sleep. Set to 0 to disable the light-sleep stage. When both display
+            sleep (Fenlog battery board: 15 minutes). Set to 0 to disable the light-sleep stage. When both display
             sleep and light sleep are enabled, this value must be greater than
             or equal to the display sleep timeout.
+
+    config CHRONINKLE_PM_AUTO_LIGHT_SLEEP
+        bool "Automatic light sleep between button presses"
+        depends on PM_ENABLE
+        default n
+        help
+            Lets the power manager enter light sleep whenever the CPU is idle
+            (needs FREERTOS_USE_TICKLESS_IDLE). Off until button and PMIC
+            wake-up are verified on the board.
 
     config CHRONINKLE_TEXT_READER_FOLDER
         string "Text reader folder name"
