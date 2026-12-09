@@ -22,7 +22,7 @@ struct ArchiveAfterOption {
     int days;
 };
 constexpr ArchiveAfterOption kArchiveAfterOptions[] = {
-    {"7 days", 7}, {"14 days", 14}, {"30 days", 30},
+    {"1 day", 1},   {"3 days", 3},   {"7 days", 7}, {"14 days", 14}, {"30 days", 30},
     {"60 days", 60}, {"90 days", 90}, {"Never", 0},
 };
 

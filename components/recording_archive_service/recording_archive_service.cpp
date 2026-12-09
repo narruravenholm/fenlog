@@ -1,4 +1,5 @@
 #include "recording_archive_service.h"
+#include "todo_schedule.h"
 
 #include <array>
 #include <atomic>
@@ -24,6 +25,11 @@
 #include "storage_service.h"
 
 namespace recording_archive_service {
+// Older sdkconfigs predate this option; match its Kconfig default.
+#ifndef CONFIG_CHRONINKLE_TODO_ARCHIVE_KEEP_DAYS
+#define CONFIG_CHRONINKLE_TODO_ARCHIVE_KEEP_DAYS 14
+#endif
+
 namespace {
 
 constexpr const char* kTag = "RecordingArchive";
@@ -56,6 +62,7 @@ struct PersistedCounts {
 // blob, this is a small user setting -- different shape, different concern, own key.
 constexpr const char* kArchiveConfigNvsNamespace = "rec_archive_cfg";
 constexpr const char* kArchiveAfterDaysNvsKey = "days";
+constexpr const char* kArchiveKeepDaysNvsKey = "keep";
 constexpr int kMaxArchiveAfterDays = 3650;
 
 std::mutex s_mutex;
@@ -65,6 +72,8 @@ void* s_event_context = nullptr;
 std::atomic<bool> s_refresh_in_flight{false};
 // 0 = automatic archiving disabled ("Never"). Guarded by s_mutex.
 int s_archive_after_days = CONFIG_CHRONINKLE_TODO_ARCHIVE_AFTER_DAYS;
+// 0 = archived todos are kept forever. Guarded by s_mutex.
+int s_archive_keep_days = CONFIG_CHRONINKLE_TODO_ARCHIVE_KEEP_DAYS;
 
 struct WavHeader {
     char riff[4];
@@ -267,6 +276,22 @@ bool WriteClipWav(const std::string& path, const recording_service::RecordedClip
     return ok;
 }
 
+// Reads planned day + alarm out of a todo's text, relative to its recording day.
+bool ApplyScheduleFromText(ArchiveMetadata* metadata, const std::string& text)
+{
+    todo_schedule::Date reference = {};
+    if (!todo_schedule::ParseIsoDate(metadata->created_local_date, &reference)) {
+        return false;
+    }
+    const todo_schedule::Schedule schedule = todo_schedule::Parse(text, reference);
+    metadata->planned_date = schedule.has_day ? todo_schedule::FormatIsoDate(schedule.day) : "";
+    metadata->alarm_minutes = schedule.alarm_minutes;
+    metadata->alarm_enabled = schedule.alarm_minutes >= 0;
+    metadata->alarm_loud = schedule.alarm_loud;
+    metadata->alarm_dismissed_unix_seconds = 0;
+    return schedule.has_day;
+}
+
 std::string SerializeMetadata(const ArchiveMetadata& metadata)
 {
     cJSON* root = cJSON_CreateObject();
@@ -295,6 +320,13 @@ std::string SerializeMetadata(const ArchiveMetadata& metadata)
         cJSON_AddItemToArray(topic_ids, cJSON_CreateString(topic_id.c_str()));
     }
     cJSON_AddItemToObject(root, "topic_ids", topic_ids);
+    cJSON_AddStringToObject(root, "planned_date", metadata.planned_date.c_str());
+    cJSON_AddBoolToObject(root, "schedule_set_by_user", metadata.schedule_set_by_user);
+    cJSON_AddNumberToObject(root, "alarm_minutes", metadata.alarm_minutes);
+    cJSON_AddBoolToObject(root, "alarm_enabled", metadata.alarm_enabled);
+    cJSON_AddBoolToObject(root, "alarm_loud", metadata.alarm_loud);
+    cJSON_AddNumberToObject(root, "alarm_dismissed_unix_seconds",
+                            static_cast<double>(metadata.alarm_dismissed_unix_seconds));
 
     char* raw = cJSON_PrintUnformatted(root);
     std::string json = raw != nullptr ? raw : "";
@@ -397,6 +429,24 @@ bool ParseMetadata(const std::string& json, ArchiveMetadata* metadata)
                 parsed.topic_ids.emplace_back(topic_id->valuestring);
             }
         }
+    }
+
+    cJSON* planned_date = cJSON_GetObjectItemCaseSensitive(root, "planned_date");
+    if (cJSON_IsString(planned_date) && planned_date->valuestring != nullptr) {
+        parsed.planned_date = planned_date->valuestring;
+    }
+    parsed.schedule_set_by_user =
+        cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "schedule_set_by_user"));
+    cJSON* alarm_minutes = cJSON_GetObjectItemCaseSensitive(root, "alarm_minutes");
+    if (cJSON_IsNumber(alarm_minutes)) {
+        parsed.alarm_minutes = alarm_minutes->valueint;
+    }
+    parsed.alarm_enabled = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "alarm_enabled"));
+    cJSON* alarm_loud = cJSON_GetObjectItemCaseSensitive(root, "alarm_loud");
+    parsed.alarm_loud = alarm_loud == nullptr || cJSON_IsTrue(alarm_loud);
+    cJSON* alarm_dismissed = cJSON_GetObjectItemCaseSensitive(root, "alarm_dismissed_unix_seconds");
+    if (cJSON_IsNumber(alarm_dismissed)) {
+        parsed.alarm_dismissed_unix_seconds = static_cast<int64_t>(alarm_dismissed->valuedouble);
     }
 
     cJSON_Delete(root);
@@ -595,6 +645,9 @@ esp_err_t SaveTranscriptOnMountedFilesystem(const char* mount_point, void* conte
         metadata.has_transcript = true;
         metadata.pending_transcription = false;
         metadata.last_transcription_error.clear();
+        if (metadata.tag == RecordingTag::kTask && !metadata.schedule_set_by_user) {
+            ApplyScheduleFromText(&metadata, save->transcript);
+        }
         const std::string updated_json = SerializeMetadata(metadata);
         ESP_LOGI(kTag,
                  "Updating metadata JSON for transcript: id=%s bytes=%u",
@@ -742,12 +795,14 @@ void DeleteRecordingAudioFile(const std::string& base_path)
 bool ApplyTodoArchiveAgingOnMountedFilesystem(const std::string& mount_point)
 {
     int archive_after_days = 0;
+    int archive_keep_days = 0;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         archive_after_days = s_archive_after_days;
+        archive_keep_days = s_archive_keep_days;
     }
-    if (archive_after_days <= 0) {
-        return false;  // "Never"
+    if (archive_after_days <= 0 && archive_keep_days <= 0) {
+        return false;  // "Never" for both steps
     }
 
     const int64_t now_s = static_cast<int64_t>(std::time(nullptr));
@@ -781,7 +836,19 @@ bool ApplyTodoArchiveAgingOnMountedFilesystem(const std::string& mount_point)
         if (!ReadTextFile(metadata_path, &json) || !ParseMetadata(json, &metadata)) {
             continue;
         }
-        if (metadata.tag != RecordingTag::kTask || metadata.archived || !metadata.completed) {
+        if (metadata.tag == RecordingTag::kTask && metadata.archived && archive_keep_days > 0 &&
+            metadata.archived_unix_seconds > 0 &&
+            (now_s - metadata.archived_unix_seconds) / 86400 >= archive_keep_days) {
+            // Kept long enough in the Archive: delete the todo for good (all sidecars).
+            const std::string base_path = JoinPath(directory, name.substr(0, name.size() - 5));
+            DeleteRecordingAudioFile(base_path);
+            (void)unlink((base_path + ".txt").c_str());
+            (void)unlink(metadata_path.c_str());
+            any_changed = true;
+            continue;
+        }
+        if (archive_after_days <= 0 || metadata.tag != RecordingTag::kTask || metadata.archived ||
+            !metadata.completed) {
             continue;
         }
 
@@ -853,6 +920,15 @@ struct MutateContext {
     std::string transcription_error = {};
     bool set_topic_ids = false;
     std::vector<std::string> topic_ids = {};
+    bool set_planned_date = false;
+    std::string planned_date = {};
+    bool set_schedule_text = false;
+    std::string schedule_text = {};
+    bool schedule_found = false;
+    bool set_alarm = false;
+    bool alarm_enabled = false;
+    bool alarm_loud = true;
+    bool dismiss_alarm = false;
     bool applied = false;
 };
 
@@ -909,6 +985,32 @@ esp_err_t MutateMetadataOnMountedFilesystem(const char* mount_point, void* conte
     }
     if (mutate->set_topic_ids) {
         metadata.topic_ids = mutate->topic_ids;
+    }
+    if (mutate->set_planned_date) {
+        metadata.planned_date = mutate->planned_date;
+        metadata.schedule_set_by_user = true;
+        metadata.alarm_dismissed_unix_seconds = 0;
+    }
+    if (mutate->set_schedule_text) {
+        ArchiveMetadata candidate = metadata;
+        mutate->schedule_found = ApplyScheduleFromText(&candidate, mutate->schedule_text);
+        if (!mutate->schedule_found) {
+            return ESP_OK;  // nothing understood: leave the todo as it is
+        }
+        candidate.schedule_set_by_user = true;
+        metadata = candidate;
+    }
+    if (mutate->set_alarm) {
+        metadata.alarm_enabled = mutate->alarm_enabled && metadata.alarm_minutes >= 0;
+        metadata.alarm_loud = mutate->alarm_loud;
+        metadata.alarm_dismissed_unix_seconds = 0;
+    }
+    if (mutate->dismiss_alarm) {
+        metadata.alarm_dismissed_unix_seconds = static_cast<int64_t>(std::time(nullptr));
+    }
+    if (mutate->set_completed && mutate->completed && metadata.alarm_dismissed_unix_seconds == 0) {
+        // Completing a todo silences its alarm.
+        metadata.alarm_dismissed_unix_seconds = static_cast<int64_t>(std::time(nullptr));
     }
 
     const std::string updated = SerializeMetadata(metadata);
@@ -1243,22 +1345,25 @@ void SaveSnapshotToNvs(const Snapshot& snapshot)
 void LoadArchiveConfigFromStorage()
 {
     int32_t days = CONFIG_CHRONINKLE_TODO_ARCHIVE_AFTER_DAYS;
+    int32_t keep_days = CONFIG_CHRONINKLE_TODO_ARCHIVE_KEEP_DAYS;
     nvs_handle_t handle = 0;
     if (nvs_open(kArchiveConfigNvsNamespace, NVS_READONLY, &handle) == ESP_OK) {
         (void)nvs_get_i32(handle, kArchiveAfterDaysNvsKey, &days);
+        (void)nvs_get_i32(handle, kArchiveKeepDaysNvsKey, &keep_days);
         nvs_close(handle);
     }
     std::lock_guard<std::mutex> lock(s_mutex);
     s_archive_after_days = days;
+    s_archive_keep_days = keep_days;
 }
 
-bool SaveArchiveConfigToStorage(int days)
+bool SaveArchiveConfigToStorage(int days, const char* key = kArchiveAfterDaysNvsKey)
 {
     nvs_handle_t handle = 0;
     if (nvs_open(kArchiveConfigNvsNamespace, NVS_READWRITE, &handle) != ESP_OK) {
         return false;
     }
-    esp_err_t err = nvs_set_i32(handle, kArchiveAfterDaysNvsKey, static_cast<int32_t>(days));
+    esp_err_t err = nvs_set_i32(handle, key, static_cast<int32_t>(days));
     if (err == ESP_OK) {
         err = nvs_commit(handle);
     }
@@ -1538,6 +1643,89 @@ bool SetArchiveAfterDays(int days)
     }
     (void)Refresh();
     return true;
+}
+
+int GetArchiveKeepDays()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_archive_keep_days;
+}
+
+bool SetArchiveKeepDays(int days)
+{
+    if (days < 0 || days > kMaxArchiveAfterDays) {
+        return false;
+    }
+    if (!SaveArchiveConfigToStorage(days, kArchiveKeepDaysNvsKey)) {
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_archive_keep_days = days;
+    }
+    (void)Refresh();
+    return true;
+}
+
+namespace {
+
+bool RunTodoMutation(MutateContext* context)
+{
+    (void)storage_service::RunWithMountedFilesystem(MutateMetadataOnMountedFilesystem, context);
+    if (context->applied) {
+        (void)Refresh();
+    }
+    return context->applied;
+}
+
+}  // namespace
+
+bool SetTodoPlannedDate(const std::string& recording_id, const std::string& planned_date)
+{
+    if (recording_id.empty()) {
+        return false;
+    }
+    MutateContext context = {};
+    context.recording_id = recording_id.c_str();
+    context.set_planned_date = true;
+    context.planned_date = planned_date;
+    return RunTodoMutation(&context);
+}
+
+bool SetTodoScheduleFromText(const std::string& recording_id, const std::string& text)
+{
+    if (recording_id.empty() || text.empty()) {
+        return false;
+    }
+    MutateContext context = {};
+    context.recording_id = recording_id.c_str();
+    context.set_schedule_text = true;
+    context.schedule_text = text;
+    return RunTodoMutation(&context) && context.schedule_found;
+}
+
+bool SetTodoAlarm(const std::string& recording_id, bool enabled, bool loud)
+{
+    if (recording_id.empty()) {
+        return false;
+    }
+    MutateContext context = {};
+    context.recording_id = recording_id.c_str();
+    context.set_alarm = true;
+    context.alarm_enabled = enabled;
+    context.alarm_loud = loud;
+    return RunTodoMutation(&context);
+}
+
+bool DismissTodoAlarm(const std::string& recording_id)
+{
+    if (recording_id.empty()) {
+        return false;
+    }
+    MutateContext context = {};
+    context.recording_id = recording_id.c_str();
+    context.dismiss_alarm = true;
+    return RunTodoMutation(&context);
 }
 
 bool ClearPendingTranscription(const std::string& recording_id)

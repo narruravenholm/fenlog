@@ -28,20 +28,29 @@ void ResetFocus();
 // Load the archive (SD read) and (re)build the timeline. Call on page entry / after mutations.
 esp_err_t SyncFromArchive(bool request_refresh_if_active);
 
-// Enter/exit the Current/Archived segment control (OK toggles between the two), mirroring the
-// Summarize page's ToggleSegment. Entering/moving within it live-switches the visible groups; no
-// extra SD read since the coordinator already caches the last-fetched entry list.
-void ToggleSegment();
+// Footer Archive button: switch between the timeline and the archive view (cached data, no SD
+// read), then repaint the page and the footer (the Archive button reads "on" in the archive).
+void ToggleArchiveView();
+bool IsArchiveView();
 
-// Leave an entered control -- item list or segment control (DOWN double-click). Returns true if
-// one was active.
+// Footer Info button: "How Todos work" card.
+bool ShowInfoModal();
+// Due card: the latest due alarm's popup (Done / Snooze 10 min / Dismiss alarm).
+bool ShowDueAlarmModal();
+
+// Alarm watcher hook (any task): re-evaluate day labels + due alarms against the clock and
+// repaint if Todos is on screen. The rebuild runs inside the refresh worker, not the caller.
+void RequestClockRefresh();
+
+// Leave an entered item list (back gesture); from the archive view, return to the timeline.
+// Returns true if something changed.
 bool ExitActiveControl();
 
-// Open the item-actions modal for the currently selected todo (View details / Follow up /
-// Complete / Archive now / Delete / Close). Returns true if it was shown.
+// Open the popup for the selected todo. Timeline todo: Complete / Follow up / Alarm on|off /
+// Delete (+ "Set day" when it has none); archived: Restore / Delete now. Returns true if shown.
 bool ShowItemActionsModal();
-// Dispatch the item-actions modal selection. Returns true if an item-actions modal was pending
-// (so the shared submit chain in app_shell stops here).
+// Dispatch the selection of any Todos popup (item, set-day, info, due alarm). Returns true if
+// one was pending (so the shared submit chain in app_shell stops here).
 bool HandleItemActionSelection(int selected_index);
 // The recording id whose details were requested via the modal (deferred so app_shell opens the
 // Details screen after input dispatch returns). Empty when none is pending.

@@ -1,20 +1,21 @@
 #include "todos_page_coordinator.h"
 
 #include <algorithm>
+#include <ctime>
 
+#include "drawn_icons.h"
 #include "project_assets.h"
 #include "timeline_format.h"
+#include "timezone_service.h"
+#include "todo_schedule.h"
 
 namespace {
 
 using recording_archive_service::RecordingEntry;
 using recording_archive_service::RecordingTag;
 
-bool IsTodoTag(RecordingTag tag)
-{
-    // Todos hold Task recordings; Note + Idea live on the Notes page.
-    return tag == RecordingTag::kTask;
-}
+constexpr const char* kUnsortedKey = "~unsorted";  // sorts after every date key
+constexpr const char* kArchiveKey = "archive";
 
 int64_t EntryUnixSeconds(const RecordingEntry& entry)
 {
@@ -29,152 +30,259 @@ const EmbeddedImageAsset* PinIcon()
     return project_assets::GetIcon(EmbeddedIconId::kPin);
 }
 
+std::string TitleOf(const RecordingEntry& entry)
+{
+    const std::string transcript = timeline_format::TrimTranscript(entry.transcript_text);
+    if (entry.metadata.has_transcript && !transcript.empty()) {
+        return transcript;
+    }
+    return "Transcribing...";
+}
+
+// The day a todo shows under: its planned day, or Today for an open todo planned in the past
+// (it carries over until done), or Unsorted when it has no day.
+std::string GroupKey(const RecordingEntry& entry, const TodosClock& clock)
+{
+    const std::string& planned = entry.metadata.planned_date;
+    if (planned.empty()) {
+        return kUnsortedKey;
+    }
+    if (!clock.today.empty() && planned < clock.today && !entry.metadata.completed) {
+        return clock.today;
+    }
+    return planned;
+}
+
+std::string GroupLabel(const std::string& key, const TodosClock& clock)
+{
+    if (key == kUnsortedKey) {
+        return "Unsorted";
+    }
+    if (key == kArchiveKey) {
+        return "Archive";
+    }
+    todo_schedule::Date today = {};
+    todo_schedule::Date day = {};
+    if (todo_schedule::ParseIsoDate(clock.today, &today) &&
+        todo_schedule::ParseIsoDate(key, &day)) {
+        const int delta = todo_schedule::DaysBetween(today, day);
+        if (delta == 0) {
+            return "Today";
+        }
+        if (delta == 1) {
+            return "Tomorrow";
+        }
+        if (delta == -1) {
+            return "Yesterday";
+        }
+    }
+    return timeline_format::FormatDateLabel(key);
+}
+
+bool AlarmIsDue(const RecordingEntry& entry, const TodosClock& clock)
+{
+    const auto& m = entry.metadata;
+    if (m.tag != RecordingTag::kTask || m.archived || m.completed || !m.alarm_enabled ||
+        m.alarm_minutes < 0 || m.alarm_dismissed_unix_seconds > 0 || m.planned_date.empty() ||
+        clock.today.empty()) {
+        return false;
+    }
+    if (m.planned_date < clock.today) {
+        return true;
+    }
+    return m.planned_date == clock.today && m.alarm_minutes <= clock.minutes_now;
+}
+
+std::string DeletesInText(const RecordingEntry& entry, const TodosClock& clock)
+{
+    const int keep_days = recording_archive_service::GetArchiveKeepDays();
+    if (keep_days <= 0 || entry.metadata.archived_unix_seconds <= 0 || clock.unix_now <= 0) {
+        return {};
+    }
+    const int64_t age_days = (clock.unix_now - entry.metadata.archived_unix_seconds) / 86400;
+    const int64_t left = std::max<int64_t>(0, keep_days - age_days);
+    if (left <= 1) {
+        return "deletes tomorrow";
+    }
+    return "deletes in " + std::to_string(left) + " days";
+}
+
 }  // namespace
+
+TodosClock ReadTodosClock()
+{
+    TodosClock clock = {};
+    clock.today = timezone_service::GetSnapshot().runtime.current_date;
+    const std::time_t now = std::time(nullptr);
+    clock.unix_now = static_cast<int64_t>(now);
+    std::tm local = {};
+    localtime_r(&now, &local);
+    clock.minutes_now = (local.tm_hour * 60) + local.tm_min;
+    return clock;
+}
 
 TodosPageCoordinator::TodosPageCoordinator()
     : focus_(page_navigation::NavigationItemSection::kTodosPageTimelineGroups,
              page_navigation::NavigationItemRole::kTodosPageTimelineGroup)
 {
-    focus_.Show({}, page_navigation::BuildTodosPageNavigationModel(0));
+    focus_.Show({}, page_navigation::BuildTodosPageNavigationModel(0, false));
 }
 
-std::vector<TodosPageCoordinator::TimelineGroup> TodosPageCoordinator::BuildGroups(
-    const std::vector<RecordingEntry>& recordings) const
+std::vector<TodosPageCoordinator::TimelineGroup> TodosPageCoordinator::BuildGroups() const
 {
-    std::vector<TimelineGroup> groups;
+    const bool archive_view = view_mode_ == TodosPageViewMode::kArchived;
 
-    const bool wants_archived = view_mode_ == TodosPageViewMode::kArchived;
-    std::vector<const RecordingEntry*> sorted;
-    sorted.reserve(recordings.size());
-    for (const RecordingEntry& entry : recordings) {
-        if (IsTodoTag(entry.metadata.tag) && entry.metadata.archived == wants_archived) {
-            sorted.push_back(&entry);
+    std::vector<const RecordingEntry*> todos;
+    todos.reserve(recordings_.size());
+    for (const RecordingEntry& entry : recordings_) {
+        if (entry.metadata.tag == RecordingTag::kTask && entry.metadata.archived == archive_view) {
+            todos.push_back(&entry);
         }
     }
-    std::sort(sorted.begin(), sorted.end(), [](const RecordingEntry* a, const RecordingEntry* b) {
-        return EntryUnixSeconds(*a) > EntryUnixSeconds(*b);
+
+    std::vector<std::pair<std::string, const RecordingEntry*>> keyed;
+    keyed.reserve(todos.size());
+    for (const RecordingEntry* entry : todos) {
+        keyed.emplace_back(archive_view ? std::string(kArchiveKey) : GroupKey(*entry, clock_), entry);
+    }
+    // Day order, then inside a day: open before done, alarms by time, then oldest first.
+    std::sort(keyed.begin(), keyed.end(), [&](const auto& a, const auto& b) {
+        if (a.first != b.first) {
+            return a.first < b.first;
+        }
+        const auto& ma = a.second->metadata;
+        const auto& mb = b.second->metadata;
+        if (archive_view) {
+            return ma.archived_unix_seconds > mb.archived_unix_seconds;
+        }
+        if (ma.completed != mb.completed) {
+            return !ma.completed;
+        }
+        const int ta = ma.alarm_minutes >= 0 ? ma.alarm_minutes : 24 * 60;
+        const int tb = mb.alarm_minutes >= 0 ? mb.alarm_minutes : 24 * 60;
+        if (ta != tb) {
+            return ta < tb;
+        }
+        return EntryUnixSeconds(*a.second) < EntryUnixSeconds(*b.second);
     });
 
-    for (const RecordingEntry* entry_ptr : sorted) {
+    std::vector<TimelineGroup> groups;
+    for (const auto& [key, entry_ptr] : keyed) {
         const RecordingEntry& entry = *entry_ptr;
-        const std::string date_key =
-            !entry.metadata.created_local_date.empty()
-                ? timeline_format::DateKey(entry.metadata.created_local_date)
-                : timeline_format::FormatDateLabel(entry.metadata.created_local_date);
-
-        int group_index = -1;
-        for (size_t index = 0; index < groups.size(); ++index) {
-            if (groups[index].date_key == date_key) {
-                group_index = static_cast<int>(index);
-                break;
-            }
+        if (groups.empty() || groups.back().date_key != key) {
+            groups.push_back({key, GroupLabel(key, clock_), {}});
         }
-        if (group_index < 0) {
-            groups.push_back(
-                {date_key, timeline_format::FormatDateLabel(entry.metadata.created_local_date), {}});
-            group_index = static_cast<int>(groups.size()) - 1;
-        }
-
-        const std::string transcript = timeline_format::TrimTranscript(entry.transcript_text);
-        const bool has_transcription = entry.metadata.has_transcript && !transcript.empty();
 
         TimelineEntry timeline_entry = {};
         timeline_entry.recording_id = entry.recording_id;
         timeline_entry.recording_path = entry.recording_path;
+        timeline_entry.title = TitleOf(entry);
+        timeline_entry.planned_date = entry.metadata.planned_date;
         timeline_entry.has_audio_file = entry.has_audio_file;
         timeline_entry.follow_up = entry.metadata.follow_up;
         timeline_entry.follow_up_completed = entry.metadata.follow_up_completed;
         timeline_entry.completed = entry.metadata.completed;
         timeline_entry.archived = entry.metadata.archived;
-        timeline_entry.item.header.icon_asset = project_assets::GetIcon(
-            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kRefresh);
-        timeline_entry.item.header.tag_icon_asset = entry.metadata.follow_up ? PinIcon() : nullptr;
-        timeline_entry.item.header.time_text = timeline_format::FormatTimeLabel(entry.metadata.time_valid, entry.metadata.created_unix_seconds);
-        timeline_entry.item.header.minute_seconds_text =
-            timeline_format::FormatDurationLabel(entry.metadata.duration_ms);
-        timeline_entry.item.header.tag_text = "Task";
-        timeline_entry.item.body_text = has_transcription ? transcript : "Transcribing...";
-        timeline_entry.item.accessory.kind = epaper_ui::ListItemAccessoryKind::kCheckbox;
-        timeline_entry.item.accessory.checked = entry.metadata.completed;
-        groups[static_cast<size_t>(group_index)].entries.push_back(std::move(timeline_entry));
+        timeline_entry.alarm_minutes = entry.metadata.alarm_minutes;
+        timeline_entry.alarm_enabled = entry.metadata.alarm_enabled;
+        timeline_entry.alarm_loud = entry.metadata.alarm_loud;
+
+        epaper_ui::ListItemState& item = timeline_entry.item;
+        const bool shows_alarm = !archive_view && entry.metadata.alarm_enabled &&
+                                 entry.metadata.alarm_minutes >= 0;
+        item.header.icon_asset = shows_alarm ? drawn_icons::Get(DrawnIconId::kBell) : nullptr;
+        item.header.tag_icon_asset = entry.metadata.follow_up ? PinIcon() : nullptr;
+        item.header.time_text =
+            archive_view ? DeletesInText(entry, clock_)
+                         : (entry.metadata.alarm_minutes >= 0
+                                ? todo_schedule::FormatTime(entry.metadata.alarm_minutes, true)
+                                : std::string{});
+        item.body_text = timeline_entry.title;
+        item.accessory.kind = epaper_ui::ListItemAccessoryKind::kCheckbox;
+        item.accessory.checked = entry.metadata.completed;
+        groups.back().entries.push_back(std::move(timeline_entry));
     }
 
     if (groups.empty()) {
-        groups.push_back({"today", "Today", {}});
+        groups.push_back({archive_view ? kArchiveKey : "today",
+                          archive_view ? "Archive" : "Today", {}});
     }
     return groups;
 }
 
-void TodosPageCoordinator::RebuildGroupsForViewMode()
+std::vector<TodosPageCoordinator::DueAlarm> TodosPageCoordinator::BuildDueAlarms() const
 {
-    std::vector<TimelineGroup> groups = BuildGroups(recordings_);
-    const int group_count = static_cast<int>(groups.size());
-    // Position 0 is always the segment control (it's added first in
-    // BuildTodosPageNavigationModel, ahead of the variable-length group list), so this both
-    // resets the page's roving focus on a fresh Show() and keeps focus parked on the segment
-    // control across a live view-mode switch, where it's the only place focus_ can be right now.
-    focus_.Show(std::move(groups), page_navigation::BuildTodosPageNavigationModel(group_count));
-}
-
-void TodosPageCoordinator::Show(const std::vector<RecordingEntry>& recordings)
-{
-    recordings_ = recordings;
-    // view_mode_ is deliberately not reset here -- like Summarize's segment selection, the last
-    // viewed mode persists across leaving and re-entering the screen.
-    segment_control_active_ = false;
-    RebuildGroupsForViewMode();
-}
-
-void TodosPageCoordinator::RefreshFromArchive(const std::vector<RecordingEntry>& recordings)
-{
-    recordings_ = recordings;
-    std::vector<TimelineGroup> groups = BuildGroups(recordings_);
-    const int group_count = static_cast<int>(groups.size());
-    focus_.RefreshPreservingSelection(std::move(groups),
-                                      page_navigation::BuildTodosPageNavigationModel(group_count));
-    // Otherwise focus_ stays at the position RefreshPreservingSelection() just configured it to
-    // (0), which -- unlike the old first-timeline-chip default -- is now always the segment
-    // control, so a background archive-changed event never silently moves focus off of it.
-}
-
-bool TodosPageCoordinator::EnterSegmentControl()
-{
-    if (segment_control_active_) {
-        return false;
-    }
-    segment_control_active_ = true;
-    segment_focus_.Configure(epaper_ui::kSegmentControlDefaultSegmentCount,
-                             view_mode_ == TodosPageViewMode::kActive ? 0 : 1);
-    return true;
-}
-
-bool TodosPageCoordinator::ExitSegmentControl()
-{
-    if (!segment_control_active_) {
-        return false;
-    }
-    segment_control_active_ = false;
-    return true;
-}
-
-bool TodosPageCoordinator::MoveFocus(int delta)
-{
-    if (delta == 0) {
-        return false;
-    }
-    // While a control is entered, UP/DOWN drives it (switch segment / move within the item
-    // list) instead of the page's roving focus. Leaving is the app-wide DOWN double-click
-    // gesture, handled by the interactions layer.
-    if (segment_control_active_) {
-        if (!segment_focus_.Move(delta)) {
-            return false;
+    std::vector<DueAlarm> due;
+    for (const RecordingEntry& entry : recordings_) {
+        if (AlarmIsDue(entry, clock_)) {
+            due.push_back({entry.recording_id, TitleOf(entry), entry.metadata.alarm_minutes,
+                           entry.metadata.alarm_loud});
         }
-        view_mode_ = segment_focus_.index() == 0 ? TodosPageViewMode::kActive
-                                                  : TodosPageViewMode::kArchived;
-        RebuildGroupsForViewMode();
-        return true;
     }
-    return focus_.MoveFocus(delta);
+    // Most recent alarm first: that's the one the card names.
+    std::sort(due.begin(), due.end(),
+              [](const DueAlarm& a, const DueAlarm& b) { return a.alarm_minutes > b.alarm_minutes; });
+    return due;
+}
+
+void TodosPageCoordinator::Rebuild(bool preserve_selection)
+{
+    due_alarms_ = BuildDueAlarms();
+    std::vector<TimelineGroup> groups = BuildGroups();
+    const int group_count = static_cast<int>(groups.size());
+    page_navigation::NavigationModel model =
+        page_navigation::BuildTodosPageNavigationModel(group_count, has_due_card());
+    if (preserve_selection) {
+        focus_.RefreshPreservingSelection(std::move(groups), model);
+    } else {
+        focus_.Show(std::move(groups), model);
+    }
+}
+
+void TodosPageCoordinator::Show(const std::vector<RecordingEntry>& recordings,
+                                const TodosClock& clock)
+{
+    recordings_ = recordings;
+    clock_ = clock;
+    // Every fresh entry starts on the timeline, not the archive.
+    view_mode_ = TodosPageViewMode::kActive;
+    Rebuild(false);
+}
+
+void TodosPageCoordinator::RefreshFromArchive(const std::vector<RecordingEntry>& recordings,
+                                              const TodosClock& clock)
+{
+    recordings_ = recordings;
+    clock_ = clock;
+    Rebuild(true);
+}
+
+void TodosPageCoordinator::ToggleArchiveView()
+{
+    view_mode_ = view_mode_ == TodosPageViewMode::kActive ? TodosPageViewMode::kArchived
+                                                          : TodosPageViewMode::kActive;
+    Rebuild(false);
+    // Keep focus on the Archive button so a second press switches straight back.
+    const int archive_index =
+        focus_.navigation_model().IndexOfRole(page_navigation::NavigationItemRole::kFooterArchive);
+    if (archive_index >= 0) {
+        (void)focus_.SetFocusIndex(archive_index);
+    }
+}
+
+const TodosPageCoordinator::TimelineEntry* TodosPageCoordinator::DueCardEntry() const
+{
+    if (due_alarms_.empty()) {
+        return nullptr;
+    }
+    for (const TimelineGroup& group : focus_.groups()) {
+        for (const TimelineEntry& entry : group.entries) {
+            if (entry.recording_id == due_alarms_.front().recording_id) {
+                return &entry;
+            }
+        }
+    }
+    return nullptr;
 }
 
 bool TodosPageCoordinator::SetEntryFollowUpState(const std::string& recording_id, bool follow_up,
@@ -203,23 +311,36 @@ bool TodosPageCoordinator::SetEntryChecked(const std::string& recording_id, bool
 
 epaper_ui::TodosPageState TodosPageCoordinator::BuildState() const
 {
-    const bool is_archived_view = view_mode_ == TodosPageViewMode::kArchived;
+    const bool archive_view = view_mode_ == TodosPageViewMode::kArchived;
 
     epaper_ui::TodosPageState state = {};
-    state.title_text = "Todos";
+    state.title_text = archive_view ? "Archive" : "Todos";
     state.navigation_focus_index = focus_.focus().index();
 
-    state.segment_control.labels = {"Current", "Archived", ""};
-    state.segment_control.segment_count = epaper_ui::kSegmentControlDefaultSegmentCount;
-    state.segment_control.selected_index = is_archived_view ? 1 : 0;
-    state.segment_control.focused =
-        IsRoleFocused(page_navigation::NavigationItemRole::kTodosPageSegmentControl) ||
-        segment_control_active_;
-    state.segment_control.active = segment_control_active_;
+    if (has_due_card()) {
+        const DueAlarm& latest = due_alarms_.front();
+        state.due_card.visible = true;
+        state.due_card.focused = due_card_focused();
+        if (due_alarms_.size() == 1) {
+            state.due_card.title_text = latest.title;
+            std::string detail = "due " + todo_schedule::FormatTime(latest.alarm_minutes, true);
+            const int ago = clock_.minutes_now - latest.alarm_minutes;
+            if (ago > 0 && ago < 24 * 60) {
+                detail += ago < 60 ? " · " + std::to_string(ago) + " min ago"
+                                   : " · " + std::to_string(ago / 60) + " h ago";
+            }
+            state.due_card.detail_text = detail;
+        } else {
+            const int earliest = due_alarms_.back().alarm_minutes;
+            state.due_card.title_text = std::to_string(due_alarms_.size()) + " alarms due";
+            state.due_card.detail_text =
+                "since " + todo_schedule::FormatTime(earliest, true) + " · open for the first";
+        }
+    }
 
     epaper_ui::TimelineListState timeline = {};
     timeline.item_label_plural = "Todos";
-    timeline.empty_state_text = is_archived_view ? "No archived todos yet" : "No todos available";
+    timeline.empty_state_text = archive_view ? "Nothing archived" : "No todos available";
     timeline.empty_state_icon_asset = project_assets::GetIcon(EmbeddedIconId::kTaskStart);
     timeline.visible_group_index = focus_.VisibleGroupIndex();
     timeline.focused_group_index = focus_.FocusedGroupIndex();

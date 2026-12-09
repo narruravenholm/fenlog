@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "drawn_icons.h"
 #include "render_utils.h"
 
 namespace epaper_ui {
@@ -9,8 +10,13 @@ namespace {
 
 constexpr int kMargin = design::spacing::k16;
 constexpr int kContentTopGap = design::spacing::k16;
-constexpr int kHeadingSegmentGap = design::spacing::k24;
-constexpr int kSegmentTimelineGap = design::spacing::k24;
+constexpr int kHeadingTimelineGap = design::spacing::k16;
+constexpr int kDueCardHeight = 80;
+constexpr int kDueCardGap = design::spacing::k16;
+constexpr int kDueCardPadding = design::spacing::k16;
+constexpr int kDueIconSize = 36;
+constexpr auto kDueTitleRole = design::TypographyRole::kLabelMediumBold;
+constexpr auto kDueDetailRole = design::TypographyRole::kLabelSmall;
 constexpr int kTimelineFooterGap = design::spacing::k16;
 constexpr auto kHeadingRole = design::TypographyRole::kHeadingH1;
 
@@ -25,16 +31,9 @@ int FooterTop(int portrait_height)
            design::global_footer::kButtonSize;
 }
 
-SegmentControlStyle SegmentStyle(int width)
-{
-    SegmentControlStyle style = {};
-    style.width = width;
-    return style;
-}
-
 struct Layout {
     UiRect heading = {};
-    UiRect segment = {};
+    UiRect due_card = {};
     UiRect timeline = {};
 };
 
@@ -46,10 +45,11 @@ Layout BuildLayout(int portrait_width, int portrait_height, const TodosPageState
     Layout layout = {};
     layout.heading = {kMargin, content_top, page_width, LineHeight(kHeadingRole)};
 
-    const int segment_top = layout.heading.bottom() + kHeadingSegmentGap;
-    layout.segment = SegmentControlBounds(kMargin, segment_top, SegmentStyle(page_width));
-
-    const int timeline_top = layout.segment.bottom() + kSegmentTimelineGap;
+    int timeline_top = layout.heading.bottom() + kHeadingTimelineGap;
+    if (state.due_card.visible) {
+        layout.due_card = {kMargin, timeline_top, page_width, kDueCardHeight};
+        timeline_top = layout.due_card.bottom() + kDueCardGap;
+    }
     const int footer_top = FooterTop(portrait_height);
     const int timeline_height = std::max(0, footer_top - kTimelineFooterGap - timeline_top);
     layout.timeline = {kMargin, timeline_top, page_width, timeline_height};
@@ -120,9 +120,35 @@ void DrawTodosPage(uint8_t* framebuffer,
                            design::color::kBlack);
     }
 
-    DrawSegmentControl(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                       layout.segment.x, layout.segment.y, state.segment_control,
-                       SegmentStyle(layout.segment.width));
+    if (state.due_card.visible && !layout.due_card.IsEmpty()) {
+        const UiRect& card = layout.due_card;
+        // Black card; a focused card gets a white inner ring so the selection still reads.
+        FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
+                                portrait_height, card, design::spacing::k4, design::color::kBlack);
+        if (state.due_card.focused) {
+            DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
+                                      portrait_height,
+                                      {card.x + 4, card.y + 4, card.width - 8, card.height - 8},
+                                      design::spacing::k4, 2, design::color::kWhite);
+        }
+        const int icon_x = card.x + kDueCardPadding;
+        const int icon_y = card.y + (card.height - kDueIconSize) / 2;
+        DrawPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                              icon_x, icon_y, drawn_icons::Get(DrawnIconId::kBell),
+                              design::color::kWhite);
+        const int text_x = icon_x + kDueIconSize + kDueCardPadding;
+        const int text_width = std::max(0, card.right() - kDueCardPadding - text_x);
+        const int text_block = LineHeight(kDueTitleRole) + LineHeight(kDueDetailRole);
+        const int text_y = card.y + (card.height - text_block) / 2;
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                           text_x, text_y,
+                           FitLabelText(kDueTitleRole, state.due_card.title_text, text_width),
+                           kDueTitleRole, design::color::kWhite);
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                           text_x, text_y + LineHeight(kDueTitleRole),
+                           FitLabelText(kDueDetailRole, state.due_card.detail_text, text_width),
+                           kDueDetailRole, design::color::kWhite);
+    }
 
     DrawTimelineList(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                      layout.timeline.x, layout.timeline.y, state.timeline,

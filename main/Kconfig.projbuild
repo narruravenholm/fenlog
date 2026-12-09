@@ -89,11 +89,21 @@ menu "Chroninkle Settings"
     config CHRONINKLE_TODO_ARCHIVE_AFTER_DAYS
         int "Default todo archive delay (days)"
         range 0 3650
-        default 7
+        default 1
         help
             Days after completion before a completed todo is automatically
             archived (its audio deleted, transcript kept). 0 disables automatic
             archiving ("Never"). Overridden by a runtime NVS setting once
             changed from the Settings page.
 
+    config CHRONINKLE_TODO_ARCHIVE_KEEP_DAYS
+        int "Days an archived todo is kept"
+        range 0 3650
+        default 14
+        help
+            Days an archived todo stays in the Todos archive before it is deleted
+            for good (metadata, transcript and audio). 0 keeps archived todos
+            forever.
+
 endmenu
+

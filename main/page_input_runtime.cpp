@@ -1759,9 +1759,10 @@ ButtonResult ApplyTodosActivateResult(const todos_page_interactions::ActivateRes
         result.footer_item = footer_runtime::FooterFocusItem::kTime;
     };
     callbacks.open_item_actions = []() { (void)todos_page_runtime::ShowItemActionsModal(); };
-    // No footer_item set here: toggling the segment stays on the Todos screen, it doesn't
-    // navigate away, so the repaint ToggleSegment() already requests is the only one needed.
-    callbacks.toggle_segment = []() { todos_page_runtime::ToggleSegment(); };
+    // Archive/Info/due card stay on the Todos screen: no footer_item, the runtime repaints.
+    callbacks.toggle_archive = []() { todos_page_runtime::ToggleArchiveView(); };
+    callbacks.show_info = []() { (void)todos_page_runtime::ShowInfoModal(); };
+    callbacks.open_due_alarm = []() { (void)todos_page_runtime::ShowDueAlarmModal(); };
     todos_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;
