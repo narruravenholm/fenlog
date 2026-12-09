@@ -103,7 +103,7 @@ This is the core interaction:
    - **Task** — something to do. (This is what shows up on the **Todos**
      screen — the tag itself is called "Task," even though the screen
      that lists them is called "Todos.")
-   - **Idea** — something to mull over later.
+   - **Shopping item** — puts what you said on the [Shopping list](#shopping).
    - **Topic** — doesn't save a note at all. Chroninkle transcribes what
      you said, distills it into a short name, and adds it as a new
      [topic](#topics) (e.g. hold Record, say "kitchen renovation," pick
@@ -201,6 +201,17 @@ can still read it. You can also archive a completed item immediately with
 
 Un-completing an archived item (via "Mark incomplete") brings it back to
 Current — but the deleted audio does not come back.
+
+## Shopping
+
+The Shopping list holds everything you recorded as a shopping item ("add
+oat milk"). Items are grouped by category: the item's first topic, so the
+AI (or you) can sort them; items without one land under OTHER.
+
+- Open a category, then press an item to **tick it off**. Ticked items turn
+  grey, move to the bottom and are deleted after a day.
+- The footer has Home, **Tag** (edit the categories) and **Info**
+  ("How Shopping works").
 
 ## Viewing a recording's details
 

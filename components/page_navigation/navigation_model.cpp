@@ -300,6 +300,23 @@ NavigationModel BuildNotesPageNavigationModel(int timeline_group_count)
     return model;
 }
 
+NavigationModel BuildShoppingPageNavigationModel(int timeline_group_count)
+{
+    NavigationModel model = {};
+    model.scope = NavigationScope::kShopping;
+
+    const int group_count = timeline_group_count > 0 ? timeline_group_count : 0;
+    for (int index = 0; index < group_count; ++index) {
+        AddItem(model, NavigationItemSection::kShoppingPageTimelineGroups,
+                NavigationItemRole::kShoppingPageTimelineGroup, index);
+    }
+    // Footer: Home, Tag (Shopping topics), Info.
+    AddFooterItems(model, /*is_home_screen=*/false);
+    AddItem(model, NavigationItemSection::kFooter, NavigationItemRole::kFooterTag, 7);
+    AddItem(model, NavigationItemSection::kFooter, NavigationItemRole::kFooterInfo, 6);
+    return model;
+}
+
 NavigationModel BuildTodosPageNavigationModel(int timeline_group_count)
 {
     NavigationModel model = {};

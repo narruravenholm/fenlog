@@ -23,6 +23,10 @@ struct SelectModalItemState {
 struct SelectModalState {
     bool visible = false;
     std::string title_text = {};
+    // Optional detail block under the title (e.g. a todo's full text + "Today 07:30 · alarm on"),
+    // separated from the action list by a divider. Empty = old title-then-list layout.
+    std::string body_text = {};
+    std::string meta_text = {};
     int selected_index = 0;
     std::vector<SelectModalItemState> items = {};
     // When true, a click on a non-is_submit item toggles its `checked` flag and keeps the modal

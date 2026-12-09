@@ -357,6 +357,8 @@ bool ParseMetadata(const std::string& json, ArchiveMetadata* metadata)
             parsed.tag = RecordingTag::kTask;
         } else if (std::strcmp(tag->valuestring, "idea") == 0) {
             parsed.tag = RecordingTag::kIdea;
+        } else if (std::strcmp(tag->valuestring, "shopping") == 0) {
+            parsed.tag = RecordingTag::kShopping;
         } else {
             parsed.tag = RecordingTag::kNote;
         }
@@ -710,6 +712,10 @@ esp_err_t ScanDirectoryInto(const std::string& directory, Snapshot* snapshot)
                 } else {
                     snapshot->incomplete_todo_count++;
                 }
+            }
+        } else if (metadata.tag == RecordingTag::kShopping) {
+            if (!metadata.completed) {
+                snapshot->open_shopping_count++;
             }
         } else {
             // Note + Idea both live under Notes.
@@ -1180,6 +1186,7 @@ bool SnapshotCountsEqual(const Snapshot& lhs, const Snapshot& rhs)
     return lhs.recording_count == rhs.recording_count &&
            lhs.notes_recording_count == rhs.notes_recording_count &&
            lhs.todo_recording_count == rhs.todo_recording_count &&
+           lhs.open_shopping_count == rhs.open_shopping_count &&
            lhs.follow_up_recording_count == rhs.follow_up_recording_count &&
            lhs.completed_todo_count == rhs.completed_todo_count &&
            lhs.incomplete_todo_count == rhs.incomplete_todo_count &&
@@ -1414,6 +1421,8 @@ const char* TagName(RecordingTag tag)
             return "task";
         case RecordingTag::kIdea:
             return "idea";
+        case RecordingTag::kShopping:
+            return "shopping";
         case RecordingTag::kNote:
         default:
             return "note";

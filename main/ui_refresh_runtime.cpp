@@ -27,7 +27,7 @@ struct PendingSurface {
     bool pending = false;
 };
 
-constexpr size_t kSurfaceCount = 22;
+constexpr size_t kSurfaceCount = 23;
 
 std::mutex s_mutex;
 std::array<PendingSurface, kSurfaceCount> s_pending = {};
@@ -81,6 +81,8 @@ size_t SurfaceIndex(SurfaceKey key)
             return 20;
         case SurfaceKey::kSettingsAboutPage:
             return 21;
+        case SurfaceKey::kShoppingPage:
+            return 22;
         default:
             return 0;
     }
@@ -133,6 +135,8 @@ const char* SurfaceName(SurfaceKey key)
             return "book_reader_page";
         case SurfaceKey::kSettingsAboutPage:
             return "settings_about_page";
+        case SurfaceKey::kShoppingPage:
+            return "shopping_page";
         default:
             return "unknown";
     }

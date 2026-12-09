@@ -13,6 +13,7 @@
 #include "follow_up_page_runtime.h"
 #include "notes_page_interactions.h"
 #include "notes_page_runtime.h"
+#include "shopping_page_runtime.h"
 #include "onboarding_page_interactions.h"
 #include "onboarding_page_runtime.h"
 #include "overlay_runtime.h"
@@ -1686,6 +1687,142 @@ ButtonResult HandleNotesButtonEvent(const button_service::ButtonEventInfo& event
     }
 }
 
+// --- Shopping page ------------------------------------------------------------
+
+esp_err_t ApplyShoppingPageAndFooterDisplayState()
+{
+    const esp_err_t page_err = shopping_page_runtime::UpdateDisplayState();
+    if (page_err != ESP_OK && page_err != ESP_ERR_INVALID_STATE) {
+        return page_err;
+    }
+    const esp_err_t footer_err = footer_runtime::UpdateDisplayState();
+    if (footer_err != ESP_OK && footer_err != ESP_ERR_INVALID_STATE) {
+        return footer_err;
+    }
+    return page_err != ESP_OK ? page_err : footer_err;
+}
+
+void ApplyShoppingPageStateUpdate(const display_service::RefreshRequest& refresh_request)
+{
+    (void)shopping_page_runtime::UpdateDisplayStateAndRequestRefresh(refresh_request);
+}
+
+void ApplyShoppingFocusUpdate(const page_actions::FocusUpdateOutcome& outcome)
+{
+    if (!outcome.handled) {
+        return;
+    }
+    if (outcome.sync_footer_projection) {
+        footer_runtime::SetProjectionState(shopping_page_runtime::BuildFooterProjectionState());
+    }
+    if (outcome.apply_page_state) {
+        const display_service::RefreshRequest refresh_request = {
+            .refresh_mode = display_service::RefreshMode::kPartial,
+            .scope = display_service::RefreshScope::kRegion,
+        };
+        if (outcome.sync_footer_projection) {
+            (void)ui_refresh_runtime::Schedule(ui_refresh_runtime::SurfaceKey::kShoppingPage,
+                                               &ApplyShoppingPageAndFooterDisplayState,
+                                               refresh_request);
+            return;
+        }
+        ApplyShoppingPageStateUpdate(refresh_request);
+    }
+}
+
+ButtonResult ApplyShoppingActivateResult(const shopping_page_interactions::ActivateResult& activation)
+{
+    ButtonResult result = {};
+    if (!activation.handled) {
+        return result;
+    }
+    result.handled = true;
+    result.interaction_result = MakeConsumedResult(activation.play_activate_cue);
+
+    // Entering a group mutates page state inside HandlePrimaryActivate; repaint here.
+    if (activation.apply_page_state) {
+        ApplyShoppingPageStateUpdate({
+            .refresh_mode = display_service::RefreshMode::kPartial,
+            .scope = display_service::RefreshScope::kRegion,
+        });
+    }
+
+    shopping_page_interactions::ActivateCallbacks callbacks = {};
+    callbacks.show_home = [&result]() {
+        result.footer_item = footer_runtime::FooterFocusItem::kHome;
+    };
+    callbacks.show_settings = [&result]() {
+        result.footer_item = footer_runtime::FooterFocusItem::kSettings;
+    };
+    callbacks.show_wifi = [&result]() {
+        result.footer_item = footer_runtime::FooterFocusItem::kWifi;
+    };
+    callbacks.show_time = [&result]() {
+        result.footer_item = footer_runtime::FooterFocusItem::kTime;
+    };
+    // FN on an item ticks it off; Tag opens Shopping topics (footer route), Info is a popup.
+    callbacks.open_item_actions = []() { (void)shopping_page_runtime::ToggleSelectedItem(); };
+    callbacks.open_tags = [&result]() { result.footer_item = footer_runtime::FooterFocusItem::kTag; };
+    callbacks.show_info = []() { (void)shopping_page_runtime::ShowInfoModal(); };
+    shopping_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
+    if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
+        result.interaction_result.play_feedback = false;
+        result.interaction_result.feedback_cue = app_interaction::FeedbackCue::kNone;
+    }
+    return result;
+}
+
+FocusMoveResult ApplyShoppingMoveResult(const page_actions::FocusMoveOutcome& outcome)
+{
+    FocusMoveResult result = {};
+    if (!outcome.handled) {
+        return result;
+    }
+    result.handled = true;
+    result.interaction_result = MakeConsumedResult(outcome.play_navigation_cue);
+    ApplyShoppingFocusUpdate({
+        .handled = outcome.handled,
+        .apply_page_state = outcome.apply_page_state,
+        .sync_footer_projection = outcome.sync_footer_projection,
+    });
+    return result;
+}
+
+ButtonResult HandleShoppingButtonEvent(const button_service::ButtonEventInfo& event)
+{
+    ButtonResult result = {};
+
+    // App-wide gesture: a quick ACTION tap (the dedicated back button) exits an entered
+    // item list.
+    if (button_service::IsBackGesture(event)) {
+        if (shopping_page_runtime::ExitActiveControl()) {
+            result.handled = true;
+            result.interaction_result = MakeConsumedResult(true);
+        }
+        return result;
+    }
+
+    if (!button_service::IsSelectButton(event.button)) {
+        return result;
+    }
+
+    switch (event.event) {
+        case button_service::ButtonEvent::kSingleClick:
+            return ApplyShoppingActivateResult(shopping_page_runtime::ActivateFocusedItem());
+        case button_service::ButtonEvent::kPressDown:
+        case button_service::ButtonEvent::kPressUp:
+        case button_service::ButtonEvent::kPressRepeat:
+        case button_service::ButtonEvent::kLongPressStart:
+        case button_service::ButtonEvent::kLongPressUp:
+            result.handled = true;
+            result.interaction_result.consumed = true;
+            return result;
+        case button_service::ButtonEvent::kDoubleClick:
+        default:
+            return result;
+    }
+}
+
 // --- Todos page ------------------------------------------------------------
 
 esp_err_t ApplyTodosPageAndFooterDisplayState()
@@ -2291,6 +2428,8 @@ footer_runtime::ProjectionState BuildFooterProjectionForScreen(display_service::
             return topic_summary_page_runtime::BuildFooterProjectionState();
         case display_service::ScreenId::kNotes:
             return notes_page_runtime::BuildFooterProjectionState();
+        case display_service::ScreenId::kShopping:
+            return shopping_page_runtime::BuildFooterProjectionState();
         case display_service::ScreenId::kTodos:
             return todos_page_runtime::BuildFooterProjectionState();
         case display_service::ScreenId::kFollowUp:
@@ -2346,6 +2485,9 @@ void ResetFocusForScreen(display_service::ScreenId screen)
         case display_service::ScreenId::kNotes:
             notes_page_runtime::ResetFocus();
             return;
+        case display_service::ScreenId::kShopping:
+            shopping_page_runtime::ResetFocus();
+            return;
         case display_service::ScreenId::kTodos:
             todos_page_runtime::ResetFocus();
             return;
@@ -2397,6 +2539,8 @@ FocusMoveResult MoveFocusForCurrentScreen(int delta, bool page_jump)
             return ApplyTopicSummaryMoveResult(topic_summary_page_runtime::MoveFocus(delta));
         case display_service::ScreenId::kNotes:
             return ApplyNotesMoveResult(notes_page_runtime::MoveFocus(delta));
+        case display_service::ScreenId::kShopping:
+            return ApplyShoppingMoveResult(shopping_page_runtime::MoveFocus(delta));
         case display_service::ScreenId::kTodos:
             return ApplyTodosMoveResult(todos_page_runtime::MoveFocus(delta));
         case display_service::ScreenId::kFollowUp:
@@ -2443,6 +2587,8 @@ ButtonResult HandleButtonEventForScreen(display_service::ScreenId screen,
             return HandleTopicSummaryButtonEvent(event);
         case display_service::ScreenId::kNotes:
             return HandleNotesButtonEvent(event);
+        case display_service::ScreenId::kShopping:
+            return HandleShoppingButtonEvent(event);
         case display_service::ScreenId::kTodos:
             return HandleTodosButtonEvent(event);
         case display_service::ScreenId::kFollowUp:
