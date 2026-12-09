@@ -89,6 +89,53 @@ UiRect Inset(const UiRect& rect, int inset)
             std::max(0, rect.height - (2 * inset))};
 }
 
+// Design "Type on phone": field name, address + QR, code, waiting line, Cancel.
+void DrawPhoneInput(uint8_t* framebuffer,
+                    int raw_width,
+                    int raw_height,
+                    int portrait_width,
+                    int portrait_height,
+                    const UiRect& panel,
+                    const KeyboardState& state)
+{
+    const int x = panel.x + 32;
+    const int width = panel.width - 64;
+    int y = panel.y + 24;
+    const auto text = [&](std::string_view value, design::TypographyRole role) {
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height, x, y,
+                           value, role, design::color::kBlack);
+        y += LineHeight(role) + 8;
+    };
+    text("Type on phone", design::TypographyRole::kHeadingH2);
+    if (!state.title_text.empty()) {
+        text(state.title_text, design::TypographyRole::kLabelMedium);
+    }
+    y += 8;
+    text("1. Open on your phone:", design::TypographyRole::kLabelSmall);
+    text(state.phone.url_text, design::TypographyRole::kLabelLargeBlack);
+    text("   or " + state.phone.ip_text, design::TypographyRole::kLabelSmall);
+    if (state.phone.qr.size > 0) {
+        const int qr_side = std::min(width, 200);
+        const UiRect qr = {panel.x + (panel.width - qr_side) / 2, y, qr_side, qr_side};
+        (void)DrawQrCode(framebuffer, raw_width, raw_height, portrait_width, portrait_height, qr,
+                         state.phone.qr);
+        y += qr_side + 12;
+    }
+    text("2. Enter this code:", design::TypographyRole::kLabelSmall);
+    text(state.phone.code_text, design::TypographyRole::kHeadingH1);
+    text("Waiting for text...", design::TypographyRole::kLabelSmall);
+
+    ButtonState cancel = {};
+    cancel.label_text = "Cancel";
+    cancel.selected = true;
+    ButtonStyle cancel_style = {};
+    cancel_style.width = width;
+    cancel_style.center_label = true;
+    const int button_y = panel.bottom() - 24 - design::button::kHeight;
+    DrawButton(framebuffer, raw_width, raw_height, portrait_width, portrait_height, x,
+               std::max(y, button_y), cancel, cancel_style);
+}
+
 void DrawKeyboardInputField(uint8_t* framebuffer,
                             int raw_width,
                             int raw_height,
@@ -172,6 +219,11 @@ UiRect KeyboardPanelBounds(int portrait_width,
 {
     if (!state.visible) {
         return {};
+    }
+    if (state.phone.active) {
+        // Full screen below the status bar.
+        const int top = std::max(0, style.screen_origin_y);
+        return {0, top, portrait_width, std::max(0, portrait_height - top)};
     }
 
     const int vertical_padding = ClampPositive(style.vertical_padding);
@@ -381,6 +433,12 @@ void DrawKeyboard(uint8_t* framebuffer,
                        panel,
                        style.border_thickness,
                        style.border_color);
+
+    if (state.phone.active) {
+        DrawPhoneInput(framebuffer, raw_width, raw_height, portrait_width, portrait_height, panel,
+                       state);
+        return;
+    }
 
     const int content_x = panel.x + ClampPositive(style.horizontal_padding);
     int content_y = panel.y + ClampPositive(style.vertical_padding);

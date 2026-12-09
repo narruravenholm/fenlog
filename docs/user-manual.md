@@ -270,6 +270,22 @@ storage, from Settings > Storage) and they'll show up here.
 - The reader only looks in that one folder (no subfolders), and only reads
   `.txt` files — other formats aren't supported.
 
+## Typing text (Type on phone)
+
+The device has no on-screen keyboard while it has a network. Whenever you
+need to type something (a topic name, a password), a **Type on phone**
+screen opens instead:
+
+1. On a phone in the same Wi-Fi (or joined to the device's setup hotspot),
+   open the address shown — `http://fenlog.local`, or the number address
+   below it — or scan the QR code.
+2. Enter the 4-digit code shown on the device, type your text, and tap
+   **Send to device**. The text lands in the field and the screen closes.
+
+Select **Cancel** to close the screen without text. The page only accepts
+text while this screen is open and the code matches. Without any network,
+the old on-screen keyboard is used instead.
+
 ## Settings
 
 Settings is a hub, like a phone's settings app: six headings, each
