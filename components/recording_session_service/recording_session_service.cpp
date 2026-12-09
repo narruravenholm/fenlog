@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gemini_service.h"
+#include "recording_auto_file.h"
 #include "storage_service.h"
 #include "system_sound_service.h"
 #include "topic_service.h"
@@ -25,7 +26,6 @@ constexpr const char* kArmedStatus = "Keep holding to record";
 constexpr const char* kRecordingStatus = "Recording";
 constexpr const char* kStartCueStatus = "Starting recording";
 constexpr const char* kStopCueStatus = "Finishing recording";
-constexpr const char* kChooseTagStatus = "Choose recording type";
 constexpr const char* kSavingStatus = "Saving recording";
 constexpr const char* kTranscribingStatus = "Transcribing recording";
 constexpr const char* kSavedWithoutTranscriptStatus =
@@ -37,6 +37,9 @@ constexpr uint32_t kFallbackAudioSampleRateHz = 24000;
 constexpr size_t kSignalWindowSamples = 240;
 constexpr int32_t kSpeechPeakThreshold = 700;
 constexpr size_t kMinSpeechWindows = 3;
+
+// Index into kTagOptions used for the automatic save (Note).
+constexpr int kAutoSaveTagIndex = 0;
 
 constexpr std::array<TagOption, 5> kTagOptions = {{
     {.tag = recording_archive_service::RecordingTag::kNote, .label_text = "Note"},
@@ -249,20 +252,22 @@ void NotifyLocked()
 }
 
 // Every route out of the stop cue lands here, whether the cue completed or failed. There is
-// no on-device playback of the take. The clip is still unsaved, so the tag menu's Discard option
-// is what throws away a bad take.
+// no on-device playback of the take and no save-as menu any more ("the AI files it"): the take is
+// saved as a Note right away, and recording_auto_file re-tags it once the transcript exists.
 void AdvanceToTagSelection(const char* reason)
 {
-    std::lock_guard<std::mutex> lock(s_mutex);
-    if (s_snapshot.phase != Phase::kStopCue) {
-        return;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_snapshot.phase != Phase::kStopCue) {
+            return;
+        }
+        ESP_LOGI(kTag, "Saving take, AI files it later (%s)", reason);
+        // Internal hand-off state only: not notified, so no tag menu is shown.
+        s_snapshot.phase = Phase::kAwaitingTagSelection;
+        s_snapshot.last_error_code.clear();
+        s_snapshot.last_error_message.clear();
     }
-    ESP_LOGI(kTag, "Advancing to tag selection (%s)", reason);
-    s_snapshot.phase = Phase::kAwaitingTagSelection;
-    s_snapshot.last_status_message = kChooseTagStatus;
-    s_snapshot.last_error_code.clear();
-    s_snapshot.last_error_message.clear();
-    NotifyLocked();
+    (void)SubmitTagSelection(kAutoSaveTagIndex);
 }
 
 // Fires once the stop cue has finished (or failed); the tag menu follows right away.
@@ -862,6 +867,9 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
                  static_cast<unsigned>(transcript_text.size()));
         const recording_archive_service::SaveResult save_result =
             recording_archive_service::SaveTranscript(pending_recording_id, transcript_text);
+        if (save_result.transcript_saved) {
+            recording_auto_file::FileAsync(pending_recording_id, transcript_text);
+        }
         ESP_LOGI(kTag,
                  "Transcript save result: success=%d transcript_saved=%d metadata_saved=%d transcript=%s metadata=%s error=%s",
                  save_result.success ? 1 : 0,

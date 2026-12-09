@@ -11,6 +11,8 @@ public:
     DashboardPageCoordinator();
 
     void RefreshFromArchive(const recording_archive_service::Snapshot& snapshot);
+    // Due-alarm card above the footer; returns true when it changed.
+    bool SetDueBanner(const epaper_ui::DashboardDueBannerState& banner);
     // Called when the page is (re)entered: focuses the first menu item.
     void PrepareForShow();
 
@@ -32,6 +34,7 @@ public:
     const page_navigation::RovingFocus& focus() const { return focus_; }
 
 private:
+    epaper_ui::DashboardDueBannerState due_banner_ = {};
     page_navigation::NavigationModel navigation_model_ =
         page_navigation::BuildDashboardPageNavigationModel();
     page_navigation::RovingFocus focus_{navigation_model_.item_count, 0};

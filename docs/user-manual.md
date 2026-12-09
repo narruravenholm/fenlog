@@ -105,28 +105,16 @@ This is the core interaction:
 2. **Speak.** Recordings are capped at **10 seconds** — Chroninkle is built
    for quick captures, not long dictation. If you keep holding past 10
    seconds, it stops automatically.
-3. **Release the Record button.** You'll hear a stop cue, and the tag menu
-   opens right away. Recordings are never played back on the device.
-4. **Choose a tag**, from a menu with five options:
-   - **Note** — a general thought.
-   - **Task** — something to do. (This is what shows up on the **Todos**
-     screen — the tag itself is called "Task," even though the screen
-     that lists them is called "Todos.")
-   - **Idea** — something to mull over later.
-   - **Topic** — doesn't save a note at all. Chroninkle transcribes what
-     you said, distills it into a short name, and adds it as a new
-     [topic](#topics) (e.g. hold Record, say "kitchen renovation," pick
-     Topic — that project name now exists as a topic you can tag other
-     entries with). Nothing is saved to the SD card for this option,
-     same as Discard below.
-   - **Discard** — throws the recording away. Nothing is saved to the SD
-     card if you pick this.
-5. If you tagged it Note, Task, or Idea, and Chroninkle has WiFi and a
-   Gemini key configured, it transcribes the recording in the
-   background — you'll see a brief "Transcribing recording..." message,
-   then either a transcript being saved or a note that transcription
-   failed. Topic and Discard skip this: Topic transcribes immediately to
-   produce its name (see above), and Discard has nothing to transcribe.
+3. **Release the Record button.** You'll hear a stop cue and the
+   recording is saved right away. There is no menu to pick from, and
+   recordings are never played back on the device.
+4. **The AI files it for you.** With WiFi and a Gemini key, Chroninkle
+   transcribes the recording in the background (a brief "Transcribing
+   recording..." message), then decides whether it is a **Todo** (something
+   to do, a reminder, an errand) or a **Note**. Without a key it uses a
+   simple word rule instead ("remind me", "I have to", "ich muss",
+   "nicht vergessen" and similar make it a Todo). Everything else is a Note.
+   A bad take can be deleted from Notes.
 
 **If you're offline when you record**, the clip still saves to the SD
 card — it just gets marked as pending. The moment Chroninkle reconnects to
@@ -135,22 +123,27 @@ the status bar shows how many are waiting.
 
 ## The Home screen
 
-Home is Chroninkle's dashboard. Near the top you'll see:
+Home is Chroninkle's dashboard. Near the top you'll see today's date, a
+rotating welcome message, and a **Todos** progress line ("3/7 completed",
+or "No todos yet"). Before your first recording a hint card ("Capture your
+first note with the mic") stands in its place.
 
-- A **task tracker** — "`done`/`total` completed" with a progress bar, or
-  "No tasks yet" if you haven't tagged anything as a Task.
-- Today's date and a rotating welcome message.
+Below that is the main menu, in this order, each with a count:
 
-Below that is the main menu, in this order:
-
-- **Follow up** — anything you've flagged for later, regardless of what
-  it's tagged as (badge shows how many).
-- **Todos** (badge shows how many) — your Task recordings.
-- **Notes** (badge shows how many) — your Note and Idea recordings.
-- **Topics** — browse everything tagged with a given [topic](#topics),
-  including Gemini-generated summaries.
-- **Books** — browse and read `.txt` files from the device's [Books
+- **Follow up** — anything you've flagged for later.
+- **Todos** — open todos.
+- **Notes** — your notes.
+- **Shopping** — for now this opens the topic browser; the Shopping list
+  of its own comes with the Shopping update.
+- **Reading** — browse and read `.txt` files from the device's [Books
   folder](#books).
+
+When a todo alarm is due, a black card above the footer says so ("Todo
+alarm - due 14:00" and its title, or "2 alarms due - since 14:00").
+
+The footer has **Settings**, **Refresh** and the **Mic**. **Refresh** syncs:
+it retries every recording that is still waiting for a transcript and
+re-reads the SD card. Offline it tells you to connect WiFi first.
 
 Move between them by tilting the rocker and pressing it in to **Select**.
 

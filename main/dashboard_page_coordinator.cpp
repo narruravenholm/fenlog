@@ -1,5 +1,6 @@
 #include "dashboard_page_coordinator.h"
 
+#include <algorithm>
 #include <ctime>
 #include <string>
 
@@ -80,6 +81,15 @@ void DashboardPageCoordinator::RefreshFromArchive(
     archive_ = snapshot;
 }
 
+bool DashboardPageCoordinator::SetDueBanner(const epaper_ui::DashboardDueBannerState& banner)
+{
+    if (due_banner_ == banner) {
+        return false;
+    }
+    due_banner_ = banner;
+    return true;
+}
+
 void DashboardPageCoordinator::PrepareForShow()
 {
     if (!welcome_seeded_) {
@@ -145,7 +155,7 @@ epaper_ui::DashboardPageState DashboardPageCoordinator::BuildState() const
         state.completion_banner.message_text = "Capture your first note with the mic";
     } else {
         state.shows_completion_banner = false;
-        state.current_progress.label_text = "Task tracker";
+        state.current_progress.label_text = "Todos";
         const int total = archive_.todo_recording_count;
         const int done = archive_.completed_todo_count;
         if (total > 0) {
@@ -153,7 +163,7 @@ epaper_ui::DashboardPageState DashboardPageCoordinator::BuildState() const
                 std::to_string(done) + "/" + std::to_string(total) + " completed";
             state.current_progress.progress_percent = (done * 100) / total;
         } else {
-            state.current_progress.status_text = "No tasks yet";
+            state.current_progress.status_text = "No todos yet";
             state.current_progress.progress_percent = 0;
         }
     }
@@ -161,9 +171,13 @@ epaper_ui::DashboardPageState DashboardPageCoordinator::BuildState() const
     state.menu.selected_index = FocusedMenuIndex();
     state.menu.shows_follow_up_badge = archive_.follow_up_recording_count > 0;
     state.menu.shows_notes_badge = archive_.notes_recording_count > 0;
-    state.menu.shows_todos_badge = archive_.todo_recording_count > 0;
+    // Todos counts what is still open, like the progress line above it.
+    const int open_todos =
+        std::max(0, archive_.todo_recording_count - archive_.completed_todo_count);
+    state.menu.shows_todos_badge = open_todos > 0;
     state.menu.follow_up_badge_text = std::to_string(archive_.follow_up_recording_count);
     state.menu.notes_badge_text = std::to_string(archive_.notes_recording_count);
-    state.menu.todos_badge_text = std::to_string(archive_.todo_recording_count);
+    state.menu.todos_badge_text = std::to_string(open_todos);
+    state.due_banner = due_banner_;
     return state;
 }

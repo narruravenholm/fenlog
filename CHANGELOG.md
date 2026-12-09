@@ -46,6 +46,18 @@ via `git log`, not backfilled here.
 ### Removed
 
 - Notes item menu: "View details" and "Turn to task" (the AI files todos).
+- Home redesign (Fenlog design, section 2): rows Follow up / Todos / Notes /
+  Shopping / Reading with counts, a "Todos x/y completed" progress line, and a
+  due-alarm card above the footer (`dashboard_page_runtime::SetDueAlarms`).
+- Home footer **Refresh** button (Sync now): retries pending transcriptions
+  and re-reads the archive. Replaces the Sticky button.
+- Recordings are filed automatically: saved as a Note right after the stop
+  cue, then re-tagged as a Todo by Gemini (or a small EN/DE keyword rule
+  without a key) once the transcript exists (new `recording_auto_file`).
+
+### Removed
+
+- The save-as tag menu after recording, and the Sticky footer button on Home.
 
 ### Removed
 

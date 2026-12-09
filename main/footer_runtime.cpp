@@ -35,7 +35,8 @@ const EmbeddedImageAsset* FooterIcon(FooterFocusItem item)
         case FooterFocusItem::kFolder:
             return project_assets::GetIcon(EmbeddedIconId::kFolder);
         case FooterFocusItem::kSticky:
-            return project_assets::GetIcon(EmbeddedIconId::kSticky);
+            // This slot is the Home "Refresh" (Sync now) button.
+            return project_assets::GetIcon(EmbeddedIconId::kRefresh);
         case FooterFocusItem::kArchive:
             return drawn_icons::Get(DrawnIconId::kArchive);
         case FooterFocusItem::kInfo:
