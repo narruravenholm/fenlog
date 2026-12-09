@@ -1,17 +1,17 @@
-# Chroninkle User Manual
+# Fenlog User Manual
 
-![Chroninkle](../assets/logos/chroninkle-logo.png)
+![Fenlog](../assets/logos/fenlog-logo.png)
 
-Chroninkle is a pocket voice notebook. Press a button, speak your thought, tag
-it, and Chroninkle keeps it organized — transcribed, summarized, and sorted
+Fenlog is a pocket voice notebook. Press a button, speak your thought, tag
+it, and Fenlog keeps it organized — transcribed, summarized, and sorted
 into Notes, Todos, and Follow-ups — on a screen that sips power and stays
 legible even when it's "asleep."
 
 This manual describes the device as it actually behaves today. A couple of
 spots in the on-device onboarding carousel describe older button gestures
-that no longer apply — this manual is the accurate reference. Chroninkle was
-renamed from **Followup**; a device already running older firmware still
-broadcasts its Wi-Fi setup hotspot under the old name until it's reflashed.
+that no longer apply — this manual is the accurate reference. Fenlog was
+renamed from **Chroninkle** (which itself began as **Followup**); a device
+running older firmware still shows the old name until it's reflashed.
 
 ## Contents
 
@@ -30,7 +30,7 @@ broadcasts its Wi-Fi setup hotspot under the old name until it's reflashed.
 
 ## At a glance: the buttons
 
-Chroninkle has three physical controls. There is no touchscreen — everything
+Fenlog has three physical controls. There is no touchscreen — everything
 is driven by these.
 
 | Control | Quick action | Press and hold |
@@ -76,11 +76,14 @@ After setup, a short introduction carousel follows on the first start. Use
 the **rocker** to move through it (tilt to page, press in to confirm) and close
 it on the final slide. Slide 5 shows whether a server is connected and has a
 QR code to fenlog.narru.dev. You can replay the carousel any time from
+On first boot, Fenlog walks you through a short introduction carousel.
+Use the **rocker** to move through it (tilt to move, press in to confirm),
+and close it on the final slide. You can replay this carousel any time from
 **Settings → Manual**.
 
 On the setup page you can:
 
-- **Connect Chroninkle to your WiFi** — scan for networks, pick yours, enter
+- **Connect Fenlog to your WiFi** — scan for networks, pick yours, enter
   the password.
 - **Add your Gemini API key** — this is what powers transcription and
   summaries. Without it, recordings still save to the SD card, they just
@@ -99,10 +102,10 @@ This is the core interaction:
 
 1. **Press and hold the Record button.** You'll hear a start cue.
    Recording actually begins fractionally before the cue finishes, so
-   your first word isn't cut off — and Chroninkle even keeps a rolling
+   your first word isn't cut off — and Fenlog even keeps a rolling
    one-second buffer while the button is held, so a beat of audio right
    before you "properly" started holding it is still caught.
-2. **Speak.** Recordings are capped at **10 seconds** — Chroninkle is built
+2. **Speak.** Recordings are capped at **10 seconds** — Fenlog is built
    for quick captures, not long dictation. If you keep holding past 10
    seconds, it stops automatically.
 3. **Release the Record button.** You'll hear a stop cue and the
@@ -124,6 +127,8 @@ This is the core interaction:
      that lists them is called "Todos.")
    - **Shopping item** — puts what you said on the [Shopping list](#shopping).
    - **Topic** — doesn't save a note at all. Chroninkle transcribes what
+   - **Idea** — something to mull over later.
+   - **Topic** — doesn't save a note at all. Fenlog transcribes what
      you said, distills it into a short name, and adds it as a new
      [topic](#topics) (e.g. hold Record, say "kitchen renovation," pick
      Topic — that project name now exists as a topic you can tag other
@@ -131,7 +136,7 @@ This is the core interaction:
      same as Discard below.
    - **Discard** — throws the recording away. Nothing is saved to the SD
      card if you pick this.
-5. If you tagged it Note, Task, or Idea, and Chroninkle has WiFi and a
+5. If you tagged it Note, Task, or Idea, and Fenlog has WiFi and a
    Gemini key configured, it transcribes the recording in the
    background — you'll see a brief "Transcribing recording..." message,
    then either a transcript being saved or a note that transcription
@@ -139,7 +144,7 @@ This is the core interaction:
    produce its name (see above), and Discard has nothing to transcribe.
 
 **If you're offline when you record**, the clip still saves to the SD
-card — it just gets marked as pending. The moment Chroninkle reconnects to
+card — it just gets marked as pending. The moment Fenlog reconnects to
 WiFi, it automatically retries every pending recording. A small badge on
 the status bar shows how many are waiting.
 
@@ -149,6 +154,7 @@ Home is Chroninkle's dashboard. Near the top you'll see today's date, a
 rotating welcome message, and a **Todos** progress line ("3/7 completed",
 or "No todos yet"). Before your first recording a hint card ("Capture your
 first note with the mic") stands in its place.
+Home is Fenlog's dashboard. Near the top you'll see:
 
 Below that is the main menu, in this order, each with a count:
 
@@ -255,6 +261,14 @@ Press the **Archive** button in the footer (next to Home) to see archived
 todos; press it again, or tap Record, to go back. Each archived todo shows
 how long until it's **deleted for good** — after 14 days. Its popup offers
 **Restore** (back to the timeline, without the audio) or **Delete now**.
+A completed Task doesn't disappear right away — it stays visible (checked
+off) in Current for a while, so you can see what you've gotten done.
+After it's been completed for a configurable number of days (7 by
+default — see [Settings](#settings)), Fenlog automatically **archives**
+it: the audio recording is deleted to free up SD card space, but the
+transcript text is kept, and the item moves to the Archived view where you
+can still read it. You can also archive a completed item immediately with
+**Archive now** from its actions menu, rather than waiting.
 
 ## Shopping
 
@@ -387,7 +401,7 @@ back to the Home screen, skipping the hub.
 From the top:
 
 1. **WiFi** — toggle WiFi on or off.
-2. **Access Point** — toggle Chroninkle's own setup hotspot on or off.
+2. **Access Point** — toggle Fenlog's own setup hotspot on or off.
 3. A list of nearby networks — each row indicates whether it's open or
    password-protected, its signal strength, and whether it's the one
    you're currently connected to. Select a network, enter its password if
@@ -409,11 +423,11 @@ clock.
    inserted and mounted).
 2. **Enable OTG** — mounts the SD card as a USB drive on a computer you've
    connected via USB-C, so you can pull files off directly. While this is
-   active, the card is unavailable to Chroninkle itself, and you'll need to
+   active, the card is unavailable to Fenlog itself, and you'll need to
    explicitly **Disable OTG mode** to get it back (there's no accidental
    way out of this while the cable's connected — that's intentional, so
-   Chroninkle doesn't touch the card while your computer has it mounted).
-3. **Format SD** — erases the SD card completely. Chroninkle asks you to
+   Fenlog doesn't touch the card while your computer has it mounted).
+3. **Format SD** — erases the SD card completely. Fenlog asks you to
    confirm ("Formatting the SD card will erase everything on the card") —
    there's no undo once you confirm.
 
@@ -427,8 +441,9 @@ Todos](#archiving-completed-todos)). Choices are 1, 3, 7, 14, 30, 60, or
 
 ### About
 
-Shows the installed firmware version and an acknowledgment: Chroninkle
-began as a fork of Followup, created by ALXV Labs.
+Shows the installed firmware version and the credits: Fenlog builds on
+Chroninkle by mach1na and Followup by ALXV Labs, and is licensed under the
+GNU GPLv3.
 
 ### Manage topics
 

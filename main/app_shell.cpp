@@ -2344,7 +2344,7 @@ const char* ResetReasonName(esp_reset_reason_t reason)
 
 void Run()
 {
-    ESP_LOGI(kTag, "Chroninkle firmware version %s", esp_app_get_description()->version);
+    ESP_LOGI(kTag, "Fenlog firmware version %s", esp_app_get_description()->version);
     // Logged first thing on every boot: without it, a reset that happens between two
     // normal-looking boot logs is indistinguishable from a deliberate restart, which is
     // what made the input_callbacks stack overflow take a whole session to pin down.
