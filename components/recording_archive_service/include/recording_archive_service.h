@@ -51,6 +51,17 @@ struct RecordingMetadata {
     // matching entry in the current registry (the topic was since deleted) is simply skipped by
     // readers, so no rewrite is needed here when a topic is deleted.
     std::vector<std::string> topic_ids = {};
+    // Todos timeline (todo_schedule). planned_date is the "YYYY-MM-DD" day the todo is planned
+    // for; empty = Unsorted. Read from the transcript when it is saved, unless the user set the
+    // day by hand (schedule_set_by_user), which is never overwritten by a later transcript.
+    std::string planned_date = {};
+    bool schedule_set_by_user = false;
+    // Optional alarm: minutes after local midnight on planned_date, -1 = none.
+    int alarm_minutes = -1;
+    bool alarm_enabled = false;
+    bool alarm_loud = true;
+    // Set when the user dismissed (or completed) a due alarm, so the due card stops showing.
+    int64_t alarm_dismissed_unix_seconds = 0;
 };
 
 // A single archived recording, resolved from its sidecar files on the SD card.
@@ -171,6 +182,21 @@ bool MarkRecordingArchived(const std::string& recording_id, bool archived);
 // Days after completion before a completed todo is automatically archived by the next archive
 // scan (0 = never). Falls back to CONFIG_CHRONINKLE_TODO_ARCHIVE_AFTER_DAYS until overridden.
 int GetArchiveAfterDays();
+// Days an archived todo is kept before it is deleted for good (0 = keep forever). Falls back to
+// CONFIG_CHRONINKLE_TODO_ARCHIVE_KEEP_DAYS until overridden.
+int GetArchiveKeepDays();
+bool SetArchiveKeepDays(int days);
+
+// Todos timeline: set the planned day by hand ("" = back to Unsorted). Marks the schedule as
+// user-set so a later re-transcription does not overwrite it.
+bool SetTodoPlannedDate(const std::string& recording_id, const std::string& planned_date);
+// Re-reads the planned day + alarm from free text (e.g. a "Set day by voice" clip), relative to
+// the todo's recording day, and stores it as user-set. Returns false when no day was found.
+bool SetTodoScheduleFromText(const std::string& recording_id, const std::string& text);
+// Turns the alarm on/off and picks loud/quiet. Turning it on without a time is a no-op.
+bool SetTodoAlarm(const std::string& recording_id, bool enabled, bool loud);
+// Marks a due alarm as seen (Home/Todos due card disappears).
+bool DismissTodoAlarm(const std::string& recording_id);
 // Persists a new archive-after-days threshold (0-3650, 0 = never) and triggers an immediate
 // re-scan so lowering it is reflected right away. Returns false for an out-of-range value.
 bool SetArchiveAfterDays(int days);

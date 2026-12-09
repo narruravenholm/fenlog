@@ -21,6 +21,8 @@ enum class FooterFocusItem : uint8_t {
     kFolder,
     kMic,
     kSticky,
+    kArchive,
+    kInfo,
 };
 
 struct LayoutState {
@@ -32,6 +34,10 @@ struct LayoutState {
     bool show_folder = false;
     bool show_mic = true;
     bool show_sticky = false;
+    bool show_archive = false;
+    bool show_info = false;
+    // Archive button reads as "on" while the page shows its archive view.
+    bool archive_active = false;
 };
 
 // Future page ports should project shared page focus into this state instead of

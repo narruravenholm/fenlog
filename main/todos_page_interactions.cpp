@@ -13,11 +13,20 @@ ActivateResult HandlePrimaryActivate(TodosPageCoordinator& coordinator)
 {
     ActivateResult result = {};
 
-    if (coordinator.IsRoleFocused(NavigationItemRole::kTodosPageSegmentControl)) {
+    const auto simple = [&result](ActivateIntent intent) {
         result.handled = true;
         result.play_activate_cue = true;
-        result.intent = ActivateIntent::kToggleSegment;
+        result.intent = intent;
         return result;
+    };
+    if (coordinator.IsRoleFocused(NavigationItemRole::kTodosPageDueCard)) {
+        return simple(ActivateIntent::kOpenDueAlarm);
+    }
+    if (coordinator.IsRoleFocused(NavigationItemRole::kFooterArchive)) {
+        return simple(ActivateIntent::kToggleArchive);
+    }
+    if (coordinator.IsRoleFocused(NavigationItemRole::kFooterInfo)) {
+        return simple(ActivateIntent::kShowInfo);
     }
 
     if (coordinator.IsRoleFocused(NavigationItemRole::kTodosPageTimelineGroup)) {
@@ -67,9 +76,19 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
                 callbacks.open_item_actions();
             }
             break;
-        case ActivateIntent::kToggleSegment:
-            if (callbacks.toggle_segment) {
-                callbacks.toggle_segment();
+        case ActivateIntent::kToggleArchive:
+            if (callbacks.toggle_archive) {
+                callbacks.toggle_archive();
+            }
+            break;
+        case ActivateIntent::kShowInfo:
+            if (callbacks.show_info) {
+                callbacks.show_info();
+            }
+            break;
+        case ActivateIntent::kOpenDueAlarm:
+            if (callbacks.open_due_alarm) {
+                callbacks.open_due_alarm();
             }
             break;
         case ActivateIntent::kNone:

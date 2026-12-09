@@ -8,6 +8,29 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Added
+
+- Todos timeline: todos are grouped by the day they are *planned* for
+  (Today, Tomorrow, later days, then Unsorted), not by recording day. Saying a
+  day or time while recording ("tomorrow at 9", "Freitag um 14 Uhr") sets the
+  day and an alarm; "quiet"/"leise" makes the alarm silent. Open todos from
+  past days carry over to Today.
+- Todo alarms: a due alarm rings (loud alarms only) and shows a black card at
+  the top of Todos with Done / Dismiss alarm.
+- Todos footer: Archive button (switches to the archive view, showing
+  "deletes in N days" per item) and Info button ("How Todos work").
+- Archived todos are deleted for good after 14 days
+  (`CONFIG_CHRONINKLE_TODO_ARCHIVE_KEEP_DAYS`).
+- Todo popup shows the full text with day and alarm, and offers Set/Change
+  day, Complete, Follow up, Alarm on/off, View details and Delete; archived
+  todos offer Restore / Delete now.
+
+### Changed
+
+- Completed todos move to the archive after 1 day by default (was 7); the
+  Settings picker gains 1 and 3 days.
+- The Todos Current/Archived switch is replaced by the footer Archive button.
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens

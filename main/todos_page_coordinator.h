@@ -1,6 +1,7 @@
 #ifndef TODOS_PAGE_COORDINATOR_H_
 #define TODOS_PAGE_COORDINATOR_H_
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -10,18 +11,22 @@
 #include "recording_archive_service.h"
 #include "timeline_group_focus.h"
 
-// Owns the Todos timeline's data + focus (same model as Notes): the top level roves the segment
-// control, date chips, and the footer; entering a group activates a second focus level over that
-// day's todo rows. Todo rows carry a checkbox accessory reflecting completion. The date-chip/item
-// focus state machine lives in the shared TimelineGroupFocus (composed below, also used by Notes/
-// Follow-up); this class owns what's genuinely Todos-specific: the Task tag filter + completed/
-// archived fields in BuildGroups, and the Current/Archived segment control, which is a real,
-// permanent Todos-only feature layered on top rather than forced into the shared focus machine.
-// Which subset of todos the page currently shows: active (default) or archived. Archived todos
-// have had their audio deleted by recording_archive_service's age-based sweep (or a manual
-// "Archive now") and are read via the same ScreenId::kTodos surface, switched by the segment
-// control at the top of the page (same widget/pattern as the Summarize page's Notes/Todos switch).
+// Owns the Todos timeline's data + focus. Todos are grouped by their *planned* day (Today,
+// Tomorrow, later days, then Unsorted for todos with no day), not by recording day. Todos with an
+// alarm show its time; a due alarm adds a black card above the timeline (its own focus target).
+// The footer's Archive button switches to the archive view: archived todos with "deletes in N
+// days". The date-chip/item focus state machine is the shared TimelineGroupFocus.
 enum class TodosPageViewMode : uint8_t { kActive, kArchived };
+
+// "Now" as the page sees it. Passed in (not read inside) so the grouping is testable and a whole
+// rebuild uses one consistent clock reading.
+struct TodosClock {
+    std::string today = {};  // "YYYY-MM-DD", empty when the clock is not set yet
+    int minutes_now = 0;     // minutes after local midnight
+    int64_t unix_now = 0;
+};
+
+TodosClock ReadTodosClock();
 
 class TodosPageCoordinator {
 public:
@@ -29,29 +34,50 @@ public:
         epaper_ui::ListItemState item = {};
         std::string recording_id = {};
         std::string recording_path = {};
+        std::string title = {};
+        std::string planned_date = {};
         bool has_audio_file = false;
         bool follow_up = false;
         bool follow_up_completed = false;
         bool completed = false;
         bool archived = false;
+        int alarm_minutes = -1;
+        bool alarm_enabled = false;
+        bool alarm_loud = true;
     };
     using TimelineGroup = TimelineGroupFocus<TimelineEntry>::Group;
 
+    // The alarms that are due right now (time reached, not done, not dismissed).
+    struct DueAlarm {
+        std::string recording_id = {};
+        std::string title = {};
+        int alarm_minutes = -1;
+        bool alarm_loud = true;
+    };
+
     TodosPageCoordinator();
 
-    void Show(const std::vector<recording_archive_service::RecordingEntry>& recordings);
-    void RefreshFromArchive(
-        const std::vector<recording_archive_service::RecordingEntry>& recordings);
+    void Show(const std::vector<recording_archive_service::RecordingEntry>& recordings,
+              const TodosClock& clock);
+    void RefreshFromArchive(const std::vector<recording_archive_service::RecordingEntry>& recordings,
+                            const TodosClock& clock);
+    // Re-evaluate day labels / due alarms against a new clock reading, without an SD read.
+    void RefreshClock(const TodosClock& clock)
+    {
+        clock_ = clock;
+        Rebuild(true);
+    }
     TodosPageViewMode view_mode() const { return view_mode_; }
+    // Footer Archive button: switches between the timeline and the archive view.
+    void ToggleArchiveView();
+    // Page entry: back to the timeline with focus on its first target (the due card if any).
+    void ResetToTimeline()
+    {
+        view_mode_ = TodosPageViewMode::kActive;
+        Rebuild(false);
+    }
 
-    // Enter/exit the segment control (same enter-move-exit convention as Summarize's segment
-    // control and this page's own item list): while active, MoveFocus drives the segment
-    // selection -- which rebuilds the visible groups live -- instead of the page's roving focus.
-    bool EnterSegmentControl();
-    bool ExitSegmentControl();
-    bool segment_control_active() const { return segment_control_active_; }
-
-    bool MoveFocus(int delta);
+    bool MoveFocus(int delta) { return focus_.MoveFocus(delta); }
     bool SetFocusIndex(int index) { return focus_.SetFocusIndex(index); }
     bool EnterFocusedGroup() { return focus_.EnterFocusedGroup(); }
     bool ExitItemList() { return focus_.ExitItemList(); }
@@ -70,6 +96,15 @@ public:
 
     epaper_ui::TodosPageState BuildState() const;
 
+    const std::vector<DueAlarm>& due_alarms() const { return due_alarms_; }
+    bool has_due_card() const { return view_mode_ == TodosPageViewMode::kActive && !due_alarms_.empty(); }
+    bool due_card_focused() const
+    {
+        return IsRoleFocused(page_navigation::NavigationItemRole::kTodosPageDueCard);
+    }
+    // The entry behind the due card (the most recent due alarm), or nullptr.
+    const TimelineEntry* DueCardEntry() const;
+
     int TimelineGroupCount() const { return focus_.GroupCount(); }
     int FocusedTimelineGroupIndex() const { return focus_.FocusedGroupIndex(); }
     const TimelineEntry* SelectedEntry() const { return focus_.SelectedEntry(); }
@@ -87,19 +122,15 @@ public:
     const page_navigation::RovingFocus& focus() const { return focus_.focus(); }
 
 private:
-    std::vector<TimelineGroup> BuildGroups(
-        const std::vector<recording_archive_service::RecordingEntry>& recordings) const;
-    // Shared reset used by Show() (a fresh page entry) and by MoveFocus() for a live segment
-    // switch. RefreshFromArchive() does NOT use this -- it has its own selection-preserving
-    // restore logic (via focus_.RefreshPreservingSelection) for a reactive data refresh instead of
-    // a full reset.
-    void RebuildGroupsForViewMode();
+    std::vector<TimelineGroup> BuildGroups() const;
+    std::vector<DueAlarm> BuildDueAlarms() const;
+    void Rebuild(bool preserve_selection);
 
     TimelineGroupFocus<TimelineEntry> focus_;
-    page_navigation::RovingFocus segment_focus_{epaper_ui::kSegmentControlDefaultSegmentCount, 0};
     std::vector<recording_archive_service::RecordingEntry> recordings_ = {};
+    std::vector<DueAlarm> due_alarms_ = {};
+    TodosClock clock_ = {};
     TodosPageViewMode view_mode_ = TodosPageViewMode::kActive;
-    bool segment_control_active_ = false;
 };
 
 #endif  // TODOS_PAGE_COORDINATOR_H_

@@ -20,6 +20,7 @@
 #include "recording_archive_service.h"
 #include "status_bar_runtime.h"
 #include "timeline_format.h"
+#include "todo_alarm_runtime.h"
 #include "ui_refresh_runtime.h"
 
 namespace lock_screen_runtime {
@@ -153,6 +154,8 @@ void TodoSummaryWorkerTask(void*)
         ESP_LOGW(kTag, "Todo summary refresh: list recordings failed: %s",
                  esp_err_to_name(list_status));
     } else {
+        // Same scan feeds the alarm watcher, so alarms need no SD reads of their own.
+        todo_alarm_runtime::UpdateFromArchive(entries);
         // Follow-up flagged todos surface first (newest first within each group), then rest.
         std::vector<const recording_archive_service::RecordingEntry*> follow_up_first;
         std::vector<const recording_archive_service::RecordingEntry*> rest;

@@ -16,7 +16,9 @@ enum class ActivateIntent : uint8_t {
     kShowWifi,
     kShowTime,
     kOpenItemActions,
-    kToggleSegment,
+    kToggleArchive,
+    kShowInfo,
+    kOpenDueAlarm,
 };
 
 struct ActivateResult {
@@ -34,7 +36,9 @@ struct ActivateCallbacks {
     std::function<void()> show_wifi;
     std::function<void()> show_time;
     std::function<void()> open_item_actions;
-    std::function<void()> toggle_segment;
+    std::function<void()> toggle_archive;
+    std::function<void()> show_info;
+    std::function<void()> open_due_alarm;
 };
 
 // Primary (OK / tap-release) on a focused date chip enters its item list; on a focused todo it

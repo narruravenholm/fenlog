@@ -58,6 +58,8 @@ enum class NavigationItemRole : uint8_t {
     kFooterWifi,
     kFooterTime,
     kFooterSticky,
+    kFooterArchive,
+    kFooterInfo,
     kSettingsMenuNetwork,
     kSettingsMenuTime,
     kSettingsMenuStorage,
@@ -100,7 +102,8 @@ enum class NavigationItemRole : uint8_t {
     kTopicSummaryPageBackButton,
     kTopicSummaryPageGetSummaryButton,
     kNotesPageTimelineGroup,
-    kTodosPageSegmentControl,
+    // Black "alarm due" card at the top of the Todos timeline (only while an alarm is due).
+    kTodosPageDueCard,
     kTodosPageTimelineGroup,
     kFollowUpPageTimelineGroup,
     kDetailsPageScrollContainer,
@@ -144,7 +147,7 @@ NavigationModel BuildTopicEntriesPageNavigationModel(int timeline_group_count,
                                                      bool with_summarize = false);
 NavigationModel BuildTopicSummaryPageNavigationModel();
 NavigationModel BuildNotesPageNavigationModel(int timeline_group_count);
-NavigationModel BuildTodosPageNavigationModel(int timeline_group_count);
+NavigationModel BuildTodosPageNavigationModel(int timeline_group_count, bool has_due_card);
 NavigationModel BuildFollowUpPageNavigationModel(int timeline_group_count);
 // with_transcribe adds a focusable Transcribe button (shown only for audio-only recordings that
 // have no transcript yet); when false the page has just the Back button.

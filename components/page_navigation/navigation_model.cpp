@@ -300,21 +300,26 @@ NavigationModel BuildNotesPageNavigationModel(int timeline_group_count)
     return model;
 }
 
-NavigationModel BuildTodosPageNavigationModel(int timeline_group_count)
+NavigationModel BuildTodosPageNavigationModel(int timeline_group_count, bool has_due_card)
 {
     NavigationModel model = {};
     model.scope = NavigationScope::kTodos;
 
-    // Segment control (Current/Archived) is always item 0 -- the first focus target on page
-    // entry, matching Summarize's segment-control-first ordering.
-    AddItem(model, NavigationItemSection::kTodosPageControls,
-            NavigationItemRole::kTodosPageSegmentControl, 0);
+    // The due-alarm card, when shown, is the first focus target on page entry: it is the one
+    // thing that needs attention now.
+    if (has_due_card) {
+        AddItem(model, NavigationItemSection::kTodosPageControls,
+                NavigationItemRole::kTodosPageDueCard, 0);
+    }
     const int group_count = timeline_group_count > 0 ? timeline_group_count : 0;
     for (int index = 0; index < group_count; ++index) {
         AddItem(model, NavigationItemSection::kTodosPageTimelineGroups,
                 NavigationItemRole::kTodosPageTimelineGroup, index);
     }
+    // Footer: Home, Archive, Info (same left-to-right order as drawn).
     AddFooterItems(model, /*is_home_screen=*/false);
+    AddItem(model, NavigationItemSection::kFooter, NavigationItemRole::kFooterArchive, 5);
+    AddItem(model, NavigationItemSection::kFooter, NavigationItemRole::kFooterInfo, 6);
     return model;
 }
 

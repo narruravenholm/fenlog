@@ -49,6 +49,7 @@
 #include "notes_page_runtime.h"
 #include "onboarding_page_runtime.h"
 #include "status_bar_runtime.h"
+#include "todo_alarm_runtime.h"
 #include "todos_page_runtime.h"
 #include "storage_service.h"
 #include "summary_service.h"
@@ -192,6 +193,11 @@ footer_runtime::LayoutState FooterLayoutForScreen(display_service::ScreenId scre
     layout.show_sticky = is_home;
     layout.show_home = !is_home;
     layout.show_mic = true;
+    // Todos adds Archive + Info next to Home (design: "Home · Archive · Info").
+    const bool is_todos = screen == display_service::ScreenId::kTodos;
+    layout.show_archive = is_todos;
+    layout.show_info = is_todos;
+    layout.archive_active = is_todos && todos_page_runtime::IsArchiveView();
     return layout;
 }
 
@@ -1866,6 +1872,12 @@ void InitLockScreenRuntime()
     const esp_err_t err = lock_screen_runtime::Init();
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "Lock screen runtime init failed: %s", esp_err_to_name(err));
+    }
+    // Todo alarms: fed by the lock screen todo-summary scan, so start it alongside.
+    const esp_err_t alarm_err =
+        todo_alarm_runtime::Init([]() { todos_page_runtime::RequestClockRefresh(); });
+    if (alarm_err != ESP_OK) {
+        ESP_LOGW(kTag, "Todo alarm runtime init failed: %s", esp_err_to_name(alarm_err));
     }
 }
 

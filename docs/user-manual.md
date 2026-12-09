@@ -157,7 +157,8 @@ Record button to back out of an opened day and return to the list of days.
 What shows up where:
 
 - **Notes** — everything tagged Note or Idea.
-- **Todos** — everything tagged Task.
+- **Todos** — everything tagged Task, grouped by the day they're planned
+  for (see [Todos: days and alarms](#todos-days-and-alarms)).
 - **Follow-up** — anything you've flagged as a follow-up, whatever its tag,
   shown with its actual tag labeled on the row.
 
@@ -169,9 +170,11 @@ screen:
 | View details | ✓ | ✓ | ✓ |
 | Follow up / Remove follow-up | ✓ | ✓ | — |
 | Turn to task | ✓ | — | — |
-| Complete / Mark incomplete | — | ✓ | — |
+| Complete / Mark not done | — | ✓ | — |
+| Set day / Change day | — | ✓ | — |
+| Alarm on / Alarm off *(todos with a time)* | — | ✓ | — |
 | Complete follow-up | — | — | ✓ |
-| Archive now *(only once completed)* | — | ✓ | — |
+| Restore / Delete now *(archived todos)* | — | ✓ | — |
 | Delete | ✓ | ✓ | ✓ |
 
 A couple of notes on these:
@@ -185,22 +188,36 @@ A couple of notes on these:
   "archive vs. delete" distinction here; that's a different feature (see
   next).
 
+### Todos: days and alarms
+
+Todos aren't grouped by the day you recorded them but by the day they're
+**for**. Just say it while recording:
+
+- "Call the bank **tomorrow at 2 pm**" → under Tomorrow, with an alarm at 14:00.
+- "Buy milk **on Friday**" → under Friday, no alarm.
+- "**Heute um 9 Uhr** ..." works in German too.
+- Add "**quiet**" (or "leise") for an alarm without sound.
+
+Todos with no day wait under **Unsorted** at the bottom; use **Set day** in
+their popup to pick one. A todo that isn't done by its day moves up to
+**Today** until you finish it.
+
+When an alarm is due, the device plays the alarm sound (unless it's quiet)
+and a black card appears at the top of Todos. Select it for **Done** or
+**Dismiss alarm**. The **i** button in the footer shows a short "How Todos
+work" summary.
+
 ### Archiving completed Todos
 
-At the top of the Todos screen is a **Current / Archived** switch. Select
-it and tilt the rocker to flip between the two views.
+A completed Task stays visible (checked off) for a day, then Chroninkle
+automatically **archives** it: the audio recording is deleted to free up SD
+card space, but the transcript text is kept. (The delay is configurable — see
+[Settings](#settings).)
 
-A completed Task doesn't disappear right away — it stays visible (checked
-off) in Current for a while, so you can see what you've gotten done.
-After it's been completed for a configurable number of days (7 by
-default — see [Settings](#settings)), Chroninkle automatically **archives**
-it: the audio recording is deleted to free up SD card space, but the
-transcript text is kept, and the item moves to the Archived view where you
-can still read it. You can also archive a completed item immediately with
-**Archive now** from its actions menu, rather than waiting.
-
-Un-completing an archived item (via "Mark incomplete") brings it back to
-Current — but the deleted audio does not come back.
+Press the **Archive** button in the footer (next to Home) to see archived
+todos; press it again, or tap Record, to go back. Each archived todo shows
+how long until it's **deleted for good** — after 14 days. Its popup offers
+**Restore** (back to the timeline, without the audio) or **Delete now**.
 
 ## Viewing a recording's details
 
@@ -329,9 +346,9 @@ clock.
 
 **Archive todos after** — how many days a completed Todo stays in the
 active list before auto-archiving (see [Archiving completed
-Todos](#archiving-completed-todos)). Choices are 7, 14, 30, 60, or 90
-days, or **Never** to turn off automatic archiving entirely (you can
-still archive individual items manually). Default is 7 days.
+Todos](#archiving-completed-todos)). Choices are 1, 3, 7, 14, 30, 60, or
+90 days, or **Never** to turn off automatic archiving entirely. Default is
+1 day. Archived todos are deleted for good 14 days after archiving.
 
 ### About
 

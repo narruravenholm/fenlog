@@ -19,6 +19,8 @@ enum class GlobalFooterItemId : uint8_t {
     kFolder,
     kMic,
     kSticky,
+    kArchive,
+    kInfo,
 };
 
 struct FooterButtonState {
@@ -46,6 +48,10 @@ struct GlobalFooterState {
     FooterButtonState time = {};
     FooterButtonState folder = {};
     FooterButtonState sticky = {};
+    // Page-specific buttons next to Home (Todos: Archive + Info). Drawn in this order:
+    // Home, Archive, Info, then the Home-screen set.
+    FooterButtonState archive = {};
+    FooterButtonState info = {};
     FooterMicState mic = {};
 };
 
