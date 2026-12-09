@@ -1998,6 +1998,14 @@ ButtonResult HandleOnboardingButtonEvent(const button_service::ButtonEventInfo& 
 {
     ButtonResult result = {};
 
+    // First setup: a quick ACTION press (Back) skips it to use the device offline for now.
+    if (onboarding_page_runtime::IsFirstSetupVisible() && button_service::IsBackGesture(event)) {
+        onboarding_page_runtime::RequestSkipFirstSetup();
+        result.handled = true;
+        result.interaction_result = MakeConsumedResult(true);
+        return result;
+    }
+
     // Consistent with every other page: UP/DOWN rove (handled upstream in input_focus_runtime),
     // Select activates the focused control (Prev/Next change the slide, Close dismisses).
     if (!button_service::IsSelectButton(event.button)) {

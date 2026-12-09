@@ -212,18 +212,12 @@ void Notify(State state, const std::string& detail = {})
     xTaskNotifyGive(s_callback_task);
 }
 
+// The setup hotspot uses the configured name as-is ("Fenlog-Setup"), matching the First setup
+// screen and its join QR. It is only up while nothing is configured, so two devices rarely
+// share it at once.
 std::string BuildApSsid()
 {
-    uint8_t mac[6] = {};
-    ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_STA));
-
-    char ssid[64] = {};
-    std::snprintf(ssid, sizeof(ssid), "%s-%02X%02X%02X",
-                  CONFIG_CHRONINKLE_WIFI_AP_PREFIX,
-                  mac[3],
-                  mac[4],
-                  mac[5]);
-    return ssid;
+    return CONFIG_CHRONINKLE_WIFI_AP_PREFIX;
 }
 
 std::string IpInfoToUrl(esp_netif_t* netif)

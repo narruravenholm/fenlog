@@ -8,6 +8,15 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Added
+
+- First setup screen ("Set up Fenlog") while nothing is configured: join the
+  `Fenlog-Setup` hotspot via QR, open fenlog.local or 192.168.4.1, add Wi-Fi,
+  server and time zone. Leaves on its own once Wi-Fi connects; Back skips it.
+- Built-in QR code encoder (`qr_encoder`) and a QR widget for e-paper.
+- Onboarding slide 5 "Your server" (server state + QR to fenlog.narru.dev) and
+  an auto-sort note on slide 6.
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens
@@ -17,6 +26,9 @@ via `git log`, not backfilled here.
 
 ### Changed
 
+- Setup hotspot is named `Fenlog-Setup` (no MAC suffix).
+- Splash shows the Fenlog paw and wordmark, "Based on" Followup.
+- Onboarding texts say Fenlog.
 - The screen flashes far less: opening a page, going back Home, unlocking and
   picking the device up now redraw with a quiet partial refresh. The periodic
   clean-up flash waits for 15 s of idle or runs right before the display

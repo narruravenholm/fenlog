@@ -59,17 +59,26 @@ A few things worth knowing up front:
 
 ## First-time setup
 
-On first boot, Chroninkle walks you through a short introduction carousel.
-Use the **rocker** to move through it (tilt to move, press in to confirm),
-and close it on the final slide. You can replay this carousel any time from
+When nothing is configured yet, the device starts on the **Set up Fenlog**
+screen:
+
+1. **Join the Wi-Fi `Fenlog-Setup`** on your phone. It's open, no password.
+   Scan the QR code on the screen with your camera to join it in one step.
+2. **Open `fenlog.local`** (or `192.168.4.1`) in the browser. Most phones
+   open the setup page on their own once they've joined.
+3. **Add Wi-Fi, server and time zone.** As soon as the device is on your
+   Wi-Fi it leaves the setup screen.
+
+Tap Record (a quick press) to skip setup and use the device offline for now;
+it shows the setup screen again on the next start until Wi-Fi is set up.
+
+After setup, a short introduction carousel follows on the first start. Use
+the **rocker** to move through it (tilt to page, press in to confirm) and close
+it on the final slide. Slide 5 shows whether a server is connected and has a
+QR code to fenlog.narru.dev. You can replay the carousel any time from
 **Settings → Manual**.
 
-To actually get set up, Chroninkle opens its own WiFi hotspot named
-**`Chroninkle-XXXXXX`** (the last few characters are unique to your device)
-whenever it doesn't have saved WiFi credentials yet. Connect a phone or laptop to
-that hotspot — it's open, no password needed — and your device should
-automatically open a setup page (or visit `http://192.168.4.1` yourself).
-From there you can:
+On the setup page you can:
 
 - **Connect Chroninkle to your WiFi** — scan for networks, pick yours, enter
   the password.

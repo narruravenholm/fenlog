@@ -7,6 +7,7 @@
 #include "epaper_ui/onboarding_page.h"
 #include "esp_log.h"
 #include "onboarding_page_coordinator.h"
+#include "qr_encoder.h"
 #include "ui_refresh_runtime.h"
 
 namespace onboarding_page_runtime {
@@ -19,6 +20,7 @@ OnboardingPageCoordinator s_coordinator = {};
 int32_t s_interaction_generation = 1;
 std::atomic<bool> s_pending_dismiss{false};
 std::atomic<bool> s_pending_manual_launch{false};
+std::atomic<bool> s_pending_skip_first_setup{false};
 
 void AdvanceInteractionGenerationLocked()
 {
@@ -76,6 +78,50 @@ void RequestDismiss()
 bool ConsumePendingDismiss()
 {
     return s_pending_dismiss.exchange(false, std::memory_order_relaxed);
+}
+
+void ShowFirstSetup(const std::string& ap_ssid, const std::string& fallback_address)
+{
+    epaper_ui::FirstSetupState setup = {};
+    setup.visible = true;
+    setup.ap_ssid = ap_ssid;
+    const qr_encoder::QrMatrix matrix =
+        qr_encoder::Encode(qr_encoder::WifiJoinPayload(ap_ssid, ""));
+    setup.wifi_qr.size = matrix.size;
+    setup.wifi_qr.modules = matrix.modules;
+    setup.primary_address = "fenlog.local";
+    setup.fallback_address = fallback_address;
+    setup.status_text = "Waiting for your phone ...";
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_coordinator.SetFirstSetup(setup);
+}
+
+void HideFirstSetup()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_coordinator.SetFirstSetup({});
+}
+
+bool IsFirstSetupVisible()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_coordinator.first_setup_visible();
+}
+
+void RequestSkipFirstSetup()
+{
+    s_pending_skip_first_setup.store(true, std::memory_order_relaxed);
+}
+
+bool ConsumePendingSkipFirstSetup()
+{
+    return s_pending_skip_first_setup.exchange(false, std::memory_order_relaxed);
+}
+
+void SetServerInfo(const OnboardingPageCoordinator::ServerInfo& info)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_coordinator.SetServerInfo(info);
 }
 
 void RequestManualLaunch()

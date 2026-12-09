@@ -4,6 +4,7 @@
 
 #include "asset_manifest.h"
 #include "project_assets.h"
+#include "qr_encoder.h"
 
 namespace {
 
@@ -16,9 +17,13 @@ struct Slide {
     EmbeddedImageId image;
 };
 
+constexpr int kServerSlide = 4;
+constexpr int kNotesSlide = 5;
+constexpr const char* kServerSiteUrl = "https://fenlog.narru.dev";
+
 constexpr std::array<Slide, 6> kSlides = {{
-    {"Welcome to Chroninkle",
-     "Your pocket voice notebook. Capture thoughts out loud and let Chroninkle keep them organized.",
+    {"Welcome to Fenlog",
+     "Your pocket voice notebook. Capture thoughts out loud and let Fenlog keep them organized.",
      EmbeddedImageId::kSlide1},
     {"Capture in a tap",
      "Hold Record to capture a note, idea, or task -- saved straight to the SD card. A quick "
@@ -31,8 +36,9 @@ constexpr std::array<Slide, 6> kSlides = {{
      "The device sleeps when inactive. Hold PWR for about a second to open a shut-down "
      "confirmation.",
      EmbeddedImageId::kSlide4},
-    {"Summaries with Gemini",
-     "Connect Gemini and let Chroninkle transcribe your recordings and summarize your day for you.",
+    {"Your server",
+     "Fenlog connects to a server for transcripts, summaries, auto-sorting and over-the-air "
+     "updates.",
      EmbeddedImageId::kSlide5},
     {"Notes, Todos & Follow-ups",
      "Recordings are grouped by day. Browse them as Notes, mark tasks as Todos, and pin anything as "
@@ -57,7 +63,12 @@ NavigationItemRole RoleForControl(OnboardingControl control)
 
 }  // namespace
 
-OnboardingPageCoordinator::OnboardingPageCoordinator() = default;
+OnboardingPageCoordinator::OnboardingPageCoordinator()
+{
+    const qr_encoder::QrMatrix matrix = qr_encoder::Encode(kServerSiteUrl);
+    server_site_qr_.size = matrix.size;
+    server_site_qr_.modules = matrix.modules;
+}
 
 int OnboardingPageCoordinator::slide_count() const
 {
@@ -214,5 +225,37 @@ epaper_ui::OnboardingPageState OnboardingPageCoordinator::BuildState() const
     state.slide_title = slide.title;
     state.slide_body = slide.body;
     state.slide_image = project_assets::GetImage(slide.image);
+    state.first_setup = first_setup_;
+
+    if (active_index_ == kServerSlide) {
+        // Three states (server info site): global server, own local server, or none.
+        state.aside.visible = true;
+        state.aside.qr = server_site_qr_;
+        std::string detail;
+        switch (server_info_.mode) {
+            case ServerMode::kGlobal:
+                state.aside.title = "Connected: Fenlog server";
+                detail = "Global · server ID from setup.";
+                break;
+            case ServerMode::kLocal:
+                state.aside.title = "Connected: your server";
+                detail = server_info_.address.empty() ? std::string("Local server.")
+                                                      : server_info_.address + ".";
+                break;
+            case ServerMode::kNone:
+            default:
+                state.aside.title = "No server";
+                detail = server_info_.gemini_key
+                             ? "Gemini only: transcripts and summaries, no auto-sorting."
+                             : "Add one in setup (fenlog.local).";
+                break;
+        }
+        state.aside.detail = detail + " Scan to see what it does, how safe it is, or run your own.";
+    } else if (active_index_ == kNotesSlide) {
+        state.aside.visible = true;
+        state.aside.icon = project_assets::GetIcon(EmbeddedIconId::kAiConnect);
+        state.aside.title = "With a server or Gemini key,";
+        state.aside.detail = "the AI files every recording into Notes, Todos or Shopping.";
+    }
     return state;
 }

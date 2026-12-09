@@ -1,11 +1,11 @@
 menu "Chroninkle Settings"
 
     config CHRONINKLE_WIFI_AP_PREFIX
-        string "Wi-Fi AP prefix"
-        default "Chroninkle"
+        string "Wi-Fi setup hotspot name"
+        default "Fenlog-Setup"
         help
-            Prefix used when the device enters Wi-Fi access-point setup mode.
-            The full AP SSID appends the last three Wi-Fi MAC bytes.
+            SSID of the open hotspot the device opens in Wi-Fi setup mode. Used as-is
+            (the First setup screen and its join QR show exactly this name).
 
     config CHRONINKLE_WIFI_STA_SSID
         string "Built-in Wi-Fi SSID"
