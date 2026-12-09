@@ -21,6 +21,7 @@ enum class GlobalFooterItemId : uint8_t {
     kSticky,
     kArchive,
     kInfo,
+    kTag,
 };
 
 struct FooterButtonState {
@@ -52,6 +53,8 @@ struct GlobalFooterState {
     // Home, Archive, Info, then the Home-screen set.
     FooterButtonState archive = {};
     FooterButtonState info = {};
+    // Topic/tag editor of the page (Notes tags, Shopping categories). Drawn between Archive and Info.
+    FooterButtonState tag = {};
     FooterMicState mic = {};
 };
 

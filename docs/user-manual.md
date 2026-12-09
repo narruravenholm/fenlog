@@ -176,20 +176,26 @@ screen:
 
 | Action | Notes | Todos | Follow-up |
 |---|:---:|:---:|:---:|
-| View details | ✓ | ✓ | ✓ |
+| View details | — | ✓ | ✓ |
 | Follow up / Remove follow-up | ✓ | ✓ | — |
 | Turn to task | ✓ | — | — |
 | Complete / Mark not done | — | ✓ | — |
 | Set day / Change day | — | ✓ | — |
 | Alarm on / Alarm off *(todos with a time)* | — | ✓ | — |
+| Edit topics | ✓ | — | — |
+| Complete / Mark incomplete | — | ✓ | — |
 | Complete follow-up | — | — | ✓ |
 | Restore / Delete now *(archived todos)* | — | ✓ | — |
 | Delete | ✓ | ✓ | ✓ |
 
 A couple of notes on these:
 
-- **Turn to task** (on Notes) is how you promote a Note or Idea into a
-  Todo after the fact, without re-recording it.
+- **On Notes, selecting a note opens it**: the popup shows the whole
+  text (long notes scroll inside it), its tag with the day and time, and
+  Follow up / Edit topics / Delete. Each note's row shows its tag (the
+  first topic the AI or you gave it) instead of a "Note" label.
+- The **Notes footer** has Home, **Tag** (opens the list of Notes tags)
+  and **Info** ("How Notes work").
 - **Complete follow-up** (on the Follow-up screen) is one-way — it marks
   the item done and clears the follow-up flag, rather than toggling back
   and forth.

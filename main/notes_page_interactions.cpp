@@ -27,6 +27,16 @@ ActivateResult HandlePrimaryActivate(NotesPageCoordinator& coordinator)
         return result;
     }
 
+    if (coordinator.IsRoleFocused(NavigationItemRole::kFooterTag) ||
+        coordinator.IsRoleFocused(NavigationItemRole::kFooterInfo)) {
+        result.handled = true;
+        result.play_activate_cue = true;
+        result.intent = coordinator.IsRoleFocused(NavigationItemRole::kFooterTag)
+                            ? ActivateIntent::kOpenTags
+                            : ActivateIntent::kShowInfo;
+        return result;
+    }
+
     return shared_page_interactions::HandleFooterPrimaryActivate<ActivateResult>(
         coordinator, ActivateIntent::kShowHome, ActivateIntent::kShowSettings,
         ActivateIntent::kShowWifi, ActivateIntent::kShowTime);
@@ -58,6 +68,16 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
         case ActivateIntent::kOpenItemActions:
             if (callbacks.open_item_actions) {
                 callbacks.open_item_actions();
+            }
+            break;
+        case ActivateIntent::kOpenTags:
+            if (callbacks.open_tags) {
+                callbacks.open_tags();
+            }
+            break;
+        case ActivateIntent::kShowInfo:
+            if (callbacks.show_info) {
+                callbacks.show_info();
             }
             break;
         case ActivateIntent::kNone:

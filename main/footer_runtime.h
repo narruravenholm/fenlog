@@ -23,6 +23,7 @@ enum class FooterFocusItem : uint8_t {
     kSticky,
     kArchive,
     kInfo,
+    kTag,
 };
 
 struct LayoutState {
@@ -36,6 +37,7 @@ struct LayoutState {
     bool show_sticky = false;
     bool show_archive = false;
     bool show_info = false;
+    bool show_tag = false;
     // Archive button reads as "on" while the page shows its archive view.
     bool archive_active = false;
 };

@@ -40,6 +40,8 @@ const EmbeddedImageAsset* FooterIcon(FooterFocusItem item)
             return drawn_icons::Get(DrawnIconId::kArchive);
         case FooterFocusItem::kInfo:
             return drawn_icons::Get(DrawnIconId::kInfo);
+        case FooterFocusItem::kTag:
+            return drawn_icons::Get(DrawnIconId::kTag);
         case FooterFocusItem::kMic:
         case FooterFocusItem::kNone:
         default:
@@ -61,6 +63,7 @@ void ApplyProjectedSelection(epaper_ui::GlobalFooterState* state, FooterFocusIte
     state->sticky.selected = focused_item == FooterFocusItem::kSticky;
     state->archive.selected = state->archive.selected || focused_item == FooterFocusItem::kArchive;
     state->info.selected = focused_item == FooterFocusItem::kInfo;
+    state->tag.selected = focused_item == FooterFocusItem::kTag;
     state->mic.selected = focused_item == FooterFocusItem::kMic;
 }
 
@@ -86,6 +89,7 @@ bool LayoutStateEquals(const LayoutState& lhs, const LayoutState& rhs)
            lhs.show_time == rhs.show_time && lhs.show_folder == rhs.show_folder &&
            lhs.show_mic == rhs.show_mic && lhs.show_sticky == rhs.show_sticky &&
            lhs.show_archive == rhs.show_archive && lhs.show_info == rhs.show_info &&
+           lhs.show_tag == rhs.show_tag &&
            lhs.archive_active == rhs.archive_active;
 }
 
@@ -175,6 +179,9 @@ epaper_ui::GlobalFooterState BuildState()
 
     state.info.visible = layout.show_info;
     state.info.icon = FooterIcon(FooterFocusItem::kInfo);
+
+    state.tag.visible = layout.show_tag;
+    state.tag.icon = FooterIcon(FooterFocusItem::kTag);
 
     state.mic.visible = layout.show_mic;
     state.mic.idle_icon = project_assets::GetIcon(EmbeddedIconId::kMicOff);

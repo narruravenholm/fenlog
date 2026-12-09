@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "project_assets.h"
+#include "topic_service.h"
 #include "timeline_format.h"
 
 namespace {
@@ -24,6 +25,20 @@ int64_t EntryUnixSeconds(const RecordingEntry& entry)
     return entry.modified_unix_seconds;
 }
 
+// Notes show the AI tag (first topic) as the chip, not the record type: Notes only holds notes.
+std::string FirstTopicName(const std::vector<std::string>& topic_ids,
+                           const topic_service::Snapshot& topics)
+{
+    for (const std::string& id : topic_ids) {
+        for (const topic_service::Topic& topic : topics.topics) {
+            if (topic.id == id) {
+                return topic.name;
+            }
+        }
+    }
+    return {};
+}
+
 const EmbeddedImageAsset* PinIcon()
 {
     return project_assets::GetIcon(EmbeddedIconId::kPin);
@@ -42,6 +57,7 @@ std::vector<NotesPageCoordinator::TimelineGroup> NotesPageCoordinator::BuildGrou
     const std::vector<RecordingEntry>& recordings) const
 {
     std::vector<TimelineGroup> groups;
+    const topic_service::Snapshot topics = topic_service::GetSnapshot();
 
     std::vector<const RecordingEntry*> sorted;
     sorted.reserve(recordings.size());
@@ -89,8 +105,16 @@ std::vector<NotesPageCoordinator::TimelineGroup> NotesPageCoordinator::BuildGrou
         timeline_entry.item.header.time_text = timeline_format::FormatTimeLabel(entry.metadata.time_valid, entry.metadata.created_unix_seconds);
         timeline_entry.item.header.minute_seconds_text =
             timeline_format::FormatDurationLabel(entry.metadata.duration_ms);
-        timeline_entry.item.header.tag_text = timeline_format::TagText(entry.metadata.tag);
+        const std::string tag_name = FirstTopicName(entry.metadata.topic_ids, topics);
+        timeline_entry.item.header.tag_text = tag_name;
         timeline_entry.item.body_text = has_transcription ? transcript : "Transcribing...";
+        timeline_entry.full_text = has_transcription ? entry.transcript_text : "Transcribing...";
+        timeline_entry.meta_text =
+            (tag_name.empty() ? std::string("No tag") : tag_name) + " - " +
+            timeline_format::FormatDateLabel(entry.metadata.created_local_date) + " " +
+            timeline_format::FormatTimeLabel(entry.metadata.time_valid,
+                                             entry.metadata.created_unix_seconds);
+        timeline_entry.topic_ids = entry.metadata.topic_ids;
         timeline_entry.item.accessory.kind = epaper_ui::ListItemAccessoryKind::kNone;
         groups[static_cast<size_t>(group_index)].entries.push_back(std::move(timeline_entry));
     }

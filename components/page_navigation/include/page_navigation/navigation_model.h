@@ -60,6 +60,7 @@ enum class NavigationItemRole : uint8_t {
     kFooterSticky,
     kFooterArchive,
     kFooterInfo,
+    kFooterTag,
     kSettingsMenuNetwork,
     kSettingsMenuTime,
     kSettingsMenuStorage,

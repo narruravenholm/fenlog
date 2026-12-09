@@ -46,6 +46,8 @@ inline footer_runtime::FooterFocusItem FooterItemForIndex(int selected_index)
             return footer_runtime::FooterFocusItem::kArchive;
         case 6:
             return footer_runtime::FooterFocusItem::kInfo;
+        case 7:
+            return footer_runtime::FooterFocusItem::kTag;
         default:
             return footer_runtime::FooterFocusItem::kNone;
     }
@@ -69,6 +71,8 @@ inline page_navigation::NavigationItemRole FooterRoleForFooterItem(
             return page_navigation::NavigationItemRole::kFooterArchive;
         case footer_runtime::FooterFocusItem::kInfo:
             return page_navigation::NavigationItemRole::kFooterInfo;
+        case footer_runtime::FooterFocusItem::kTag:
+            return page_navigation::NavigationItemRole::kFooterTag;
         case footer_runtime::FooterFocusItem::kNone:
         case footer_runtime::FooterFocusItem::kFolder:
         case footer_runtime::FooterFocusItem::kMic:
