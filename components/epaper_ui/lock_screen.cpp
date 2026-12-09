@@ -19,7 +19,7 @@ namespace {
 // many of them get drawn. Kept as two separate constants (epaper_ui can't depend on
 // main) rather than one shared source of truth; if it drifts, DrawLockScreen would just
 // never draw a row for a title that's actually present in the passed-in state.
-constexpr size_t kMaxDisplayedTodoRows = 5;
+constexpr size_t kMaxDisplayedTodoRows = 8;
 
 template <typename DrawFn>
 void DrawOutlined(DrawFn&& draw_fn, int stroke_thickness)
@@ -405,10 +405,8 @@ void DrawLockScreen(uint8_t* framebuffer,
     cursor_y += design::lock_screen::kDividerHeight + design::lock_screen::kDividerSectionGap;
 
     const int pending_count = std::max(0, state.pending_todo_count);
-    std::string heading = "TO-DO";
-    if (pending_count > 0) {
-        heading += " - " + std::to_string(pending_count) + " PENDING";
-    }
+    // Design: plain "TO-DO" heading; the overflow count sits under the list instead.
+    const std::string heading = "TO-DO";
     const auto heading_role = design::TypographyRole::kLabelMediumBold;
     DrawTypographyText(framebuffer,
                        raw_width,
@@ -423,33 +421,30 @@ void DrawLockScreen(uint8_t* framebuffer,
     cursor_y += LineHeight(heading_role) + design::lock_screen::kHeadingRowGap;
 
     if (pending_count == 0) {
-        const EmbeddedImageAsset* check_icon = project_assets::GetIcon(EmbeddedIconId::kCheck);
-        const auto body_role = design::TypographyRole::kBody;
+        // Design "All caught up": centred sparkle icon with the line under it, mid-screen.
+        const EmbeddedImageAsset* sparkle_icon = project_assets::GetIcon(EmbeddedIconId::kStar);
+        const auto body_role = design::TypographyRole::kLabelMediumBold;
         const std::string message = "All caught up";
-        int text_x = content_left;
-        int text_y = cursor_y;
-        if (check_icon != nullptr) {
-            DrawPortraitMonoAsset(framebuffer,
-                                  raw_width,
-                                  raw_height,
-                                  portrait_width,
-                                  portrait_height,
-                                  content_left,
-                                  cursor_y,
-                                  check_icon,
-                                  design::color::kBlack);
-            text_x = content_left + static_cast<int>(check_icon->width) +
-                    design::lock_screen::kCheckboxTextGap;
-            text_y = cursor_y +
-                    std::max(0, (static_cast<int>(check_icon->height) - LineHeight(body_role)) / 2);
+        constexpr int kEmptyIconSize = 44;
+        constexpr int kEmptyIconTop = 380;
+        if (sparkle_icon != nullptr) {
+            DrawScaledPortraitMonoAsset(framebuffer,
+                                        raw_width,
+                                        raw_height,
+                                        portrait_width,
+                                        portrait_height,
+                                        {(portrait_width - kEmptyIconSize) / 2, kEmptyIconTop,
+                                         kEmptyIconSize, kEmptyIconSize},
+                                        sparkle_icon,
+                                        design::color::kBlack);
         }
         DrawTypographyText(framebuffer,
                            raw_width,
                            raw_height,
                            portrait_width,
                            portrait_height,
-                           text_x,
-                           text_y,
+                           (portrait_width - MeasureText(body_role, message)) / 2,
+                           kEmptyIconTop + kEmptyIconSize + 12,
                            message,
                            body_role,
                            design::color::kBlack);
@@ -489,6 +484,10 @@ void DrawLockScreen(uint8_t* framebuffer,
                                design::color::kGray2);
         }
     }
+
+    // PWR hint tab: a short black bar on the right edge, next to the power key.
+    FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                     {portrait_width - 4, 76, 4, 44}, design::color::kBlack);
 
     const EmbeddedImageAsset* bottom_icon = project_assets::GetIcon(
         state.for_shutdown ? EmbeddedIconId::kPower : EmbeddedIconId::kLock);

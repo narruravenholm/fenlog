@@ -98,6 +98,12 @@ via `git log`, not backfilled here.
   the IP shown on screen and in a QR) that only accepts text while the screen
   is open and the 4-digit code matches. Without a network the key grid stays
   as a fallback. Adds the `espressif/mdns` managed dependency.
+### Changed
+
+- Lock & power (Fenlog design, section 11): the lock screen lists up to
+  eight one-line todos under a plain "TO-DO" heading with "+N more pending"
+  below, a centred sparkle "All caught up" state, and a PWR hint tab on the
+  right edge. The shutdown popup is titled "Shut down?" (Cancel first).
 
 ### Removed
 
