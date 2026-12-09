@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 
+#include "epaper_ui/font_renderer.h"
 #include "render_utils.h"
 
 namespace epaper_ui {
@@ -15,7 +16,7 @@ constexpr int kTitleBottomGap = design::spacing::k24;
 constexpr int kMenuManualGap = design::spacing::k24;
 
 constexpr std::array<const char*, kSettingsMenuItemCount> kSettingsMenuLabels = {
-    "Network", "Time", "Storage", "Todos", "Topics", "About",
+    "Network", "Time", "Storage", "Sounds", "Topics", "Features", "Archive", "About",
 };
 
 int PageWidth(int portrait_width)
@@ -168,6 +169,16 @@ void DrawSettingsPage(uint8_t* framebuffer,
         }
         DrawMenuItem(framebuffer, raw_width, raw_height, portrait_width, portrait_height, bounds.x,
                     bounds.y, item, item_style);
+        if (index == static_cast<int>(SettingsMenuItem::kSounds)) {
+            // Inline value (design: "Sounds  Off"); inverted when the row is focused.
+            constexpr auto kValueRole = design::TypographyRole::kLabelMedium;
+            const char* value = state.menu.sounds_on ? "On" : "Off";
+            const int value_x = bounds.right() - 16 - MeasureText(kValueRole, value);
+            const int value_y = bounds.y + CenterOffset(bounds.height, LineHeight(kValueRole));
+            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                               value_x, value_y, value, kValueRole,
+                               item.selected ? design::color::kWhite : design::color::kBlack);
+        }
     }
 
     ButtonStyle manual_style = {};

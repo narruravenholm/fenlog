@@ -1,5 +1,7 @@
 #include "lock_screen_runtime.h"
 
+#include "feature_flags.h"
+
 #include <algorithm>
 #include <atomic>
 #include <climits>
@@ -156,8 +158,10 @@ void TodoSummaryWorkerTask(void*)
         // Follow-up flagged todos surface first (newest first within each group), then rest.
         std::vector<const recording_archive_service::RecordingEntry*> follow_up_first;
         std::vector<const recording_archive_service::RecordingEntry*> rest;
+        // Settings > Features > Todos off: no TO-DO list on the lock screen.
+        const bool todos_enabled = feature_flags::Get().todos;
         for (const auto& entry : entries) {
-            if (!IsPendingTodo(entry)) {
+            if (!todos_enabled || !IsPendingTodo(entry)) {
                 continue;
             }
             (entry.metadata.follow_up ? follow_up_first : rest).push_back(&entry);

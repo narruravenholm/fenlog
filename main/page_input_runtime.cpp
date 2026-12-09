@@ -764,6 +764,8 @@ ButtonResult ApplySettingsActivateResult(const settings_page_interactions::Activ
         // Deferred so the screen change happens after input dispatch; app_shell polls for it.
         onboarding_page_runtime::RequestManualLaunch();
     };
+    callbacks.toggle_sounds = []() { settings_page_runtime::ToggleSounds(); };
+    callbacks.show_features = []() { (void)settings_page_runtime::ShowFeaturesModal(); };
     settings_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;

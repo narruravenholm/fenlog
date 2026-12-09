@@ -12,21 +12,26 @@
 
 namespace epaper_ui {
 
-// Settings is a hub: 6 headings, each navigating to a dedicated sub-page, in this fixed slot
-// order (must match kSettingsMenuLabels in settings_page.cpp).
-inline constexpr int kSettingsMenuItemCount = 6;
+// Settings is a hub (design order DEVICE / CONTENT / HELP), in this fixed slot order (must match
+// kSettingsMenuLabels in settings_page.cpp). Sounds is an inline On/Off toggle, the rest open a
+// sub-page or popup. "Archive" is the old Todos page (done todos archive settings).
+inline constexpr int kSettingsMenuItemCount = 8;
 
 enum class SettingsMenuItem : int {
     kNetwork = 0,
     kTime,
     kStorage,
-    kTodos,
+    kSounds,
     kTopics,
+    kFeatures,
+    kTodos,
     kAbout,
 };
 
 struct SettingsPageMenuState {
     int selected_index = -1;
+    // Value shown right-aligned on the Sounds row.
+    bool sounds_on = false;
 
     bool operator==(const SettingsPageMenuState& other) const = default;
 };

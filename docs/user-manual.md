@@ -272,14 +272,21 @@ storage, from Settings > Storage) and they'll show up here.
 
 ## Settings
 
-Settings is a hub, like a phone's settings app: six headings, each
-opening its own page, plus one action below them:
+Settings is a hub, like a phone's settings app: eight rows, plus one
+action below them:
 
 - **Network** — WiFi and Access Point.
 - **Time** — timezone and clock.
 - **Storage** — SD card status and management.
-- **Todos** — todo archiving.
+- **Sounds** — shows On or Off; select it to switch. With Sounds off the
+  device makes no clicks, lock/unlock or popup sounds (error sounds and the
+  recording start/stop cues still play). Sounds are off by default.
 - **Topics** — create, rename, and delete topics.
+- **Features** — a checklist of the optional parts of the app: Todos, Todo
+  alarms, Shopping, Follow up, Books and Suggest new tags. Untick one and
+  select **Done** to switch it off. Notes is always on. With Todos off the
+  lock screen no longer lists your open todos.
+- **Archive** — how long done todos stay before they are archived.
 - **About** — firmware version and acknowledgments.
 - **Manual** — replays the first-time onboarding carousel. This one isn't
   a heading — it's a direct action, since there's nothing to configure on
