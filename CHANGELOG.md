@@ -8,6 +8,13 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Changed
+
+- The screen flashes far less: opening a page, going back Home, unlocking and
+  picking the device up now redraw with a quiet partial refresh. The periodic
+  clean-up flash waits for 15 s of idle or runs right before the display
+  sleeps, instead of firing half a second after normal page changes.
+
 ## [1.0.0] - 2026-09-24
 
 This is the last planned release before v2, a complete front-end rewrite

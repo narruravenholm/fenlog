@@ -51,9 +51,11 @@ A few things worth knowing up front:
 - **Holding PWR for a full 6 seconds forces the power off**, no matter what
   the screen is doing. This is a hardware failsafe, not something you
   should need in normal use.
-- The screen is e-paper: black-and-white, and it **visibly flashes** on a
-  full-screen refresh (opening a new screen, waking up). Smaller updates
-  (moving a selection, a checkbox) redraw more quietly. This is normal.
+- The screen is e-paper: black-and-white. Opening a new screen or picking the
+  device up redraws quietly, changing only what's different. Every so often it
+  **visibly flashes** once to clear faint leftovers of earlier screens; it
+  prefers to do that while the device lies still or right before the screen
+  goes to sleep. This is normal.
 
 ## First-time setup
 

@@ -310,12 +310,11 @@ esp_err_t HideImpl(bool waking)
     // SetCurrentScreen: the panel is still asleep at this point, and SetCurrentScreen's
     // change would just queue behind the separate wake call with no ordering guarantee
     // between the two, risking a redundant full refresh of the lock screen first.
-    // WakeDisplayToScreen always does its own full refresh regardless (recovering a physically
-    // slept panel needs it); for the still-awake unlock path, only Home gets a full refresh --
-    // same rule as every other screen transition.
+    // Both paths use a differential partial: WakeDisplayToScreen re-inits the slept panel
+    // itself, and the panel falls back to a full refresh on its own once the ghosting budget
+    // is spent.
     const display_service::RefreshMode restore_refresh_mode =
-        restore_screen == display_service::ScreenId::kHome ? display_service::RefreshMode::kFull
-                                                            : display_service::RefreshMode::kPartial;
+        display_service::RefreshMode::kPartial;
     const esp_err_t err =
         waking ? display_service::WakeDisplayToScreen(restore_screen)
               : display_service::SetCurrentScreen(restore_screen, restore_refresh_mode,

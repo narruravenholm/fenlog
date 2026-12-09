@@ -18,7 +18,9 @@ constexpr const char* kTag = "Ssd1677";
 constexpr int kMaxPartialRefreshesBeforeFlush = 8;
 // Hard backstop, enforced inline here regardless of what any caller does with
 // NeedsGhostingFlush(): bounds how far ghosting can grow under continuous, gapless input.
-constexpr int kHardPartialRefreshCeiling = kMaxPartialRefreshesBeforeFlush * 5 / 2;
+// display_service now defers the soft-budget flush to a long idle gap or the next display
+// sleep (when nobody is looking), so this ceiling is what bounds a long active session.
+constexpr int kHardPartialRefreshCeiling = 30;
 // Display Update Control 2 (0x22) sequences, matching the `followup` esp-epaper driver
 // that is proven on this panel: 0xF7 drives the mode-1 full waveform, 0xFF the mode-2
 // differential waveform used for partials.
@@ -259,11 +261,19 @@ esp_err_t EpaperPanel::RefreshPartialFullScreen()
     // Only the hard ceiling forces the flush inline here -- the soft budget
     // (kMaxPartialRefreshesBeforeFlush, surfaced via NeedsGhostingFlush()) is handled by
     // display_service deferring to the next idle gap instead.
-    if (!CanPartialRefresh(kHardPartialRefreshCeiling)) {
-        return RefreshFullBase();
-    }
     if (framebuffer_ == nullptr || previous_framebuffer_ == nullptr) {
         return ESP_ERR_INVALID_STATE;
+    }
+    // Waking from deep sleep: the controller lost its registers, but the glass still shows
+    // exactly previous_framebuffer_ (Sleep() keeps base_image_initialized_ for this). Both
+    // RAM planes are rewritten in full below anyway, so after a controller re-init the
+    // differential waveform can move just the changed pixels instead of a full flash.
+    if (state_ == EpaperPanelState::kDeepSleep && base_image_initialized_ &&
+        partial_refresh_count_ < kHardPartialRefreshCeiling) {
+        ESP_RETURN_ON_ERROR(ReinitAfterDeepSleep(), kTag, "deep-sleep re-init failed");
+    }
+    if (!CanPartialRefresh(kHardPartialRefreshCeiling)) {
+        return RefreshFullBase();
     }
 
     // Whole-screen partial. Windowed/region partial is NOT possible on this SSD1677: the
@@ -339,9 +349,27 @@ esp_err_t EpaperPanel::Sleep()
     SetCs(1);
     SetDc(0);
     state_ = EpaperPanelState::kDeepSleep;
-    base_image_initialized_ = false;
+    // Keep base_image_initialized_ and partial_refresh_count_: the glass keeps showing
+    // previous_framebuffer_ while the controller sleeps, so the next refresh can be a
+    // differential one (see RefreshPartialFullScreen), and the ghosting budget carries on.
     wake_refresh_pending_ = false;
-    partial_refresh_count_ = 0;
+    return ESP_OK;
+}
+
+esp_err_t EpaperPanel::ReinitAfterDeepSleep()
+{
+    // Deep sleep can only be left through a hardware reset, which clears the controller's
+    // registers. Bring it back to the same baseline InitFull does (software reset and
+    // booster soft-start); InitPartial then sets the partial-specific registers.
+    vTaskDelay(pdMS_TO_TICKS(10));
+    ESP_RETURN_ON_ERROR(HardwareReset(), kTag, "hardware reset failed");
+    ESP_RETURN_ON_ERROR(ReadBusy(), kTag, "busy wait before software reset failed");
+    ESP_RETURN_ON_ERROR(SendCommand(0x12), kTag, "software reset command failed");
+    ESP_RETURN_ON_ERROR(ReadBusy(), kTag, "busy wait after software reset failed");
+    const uint8_t booster_soft_start[] = {0xAE, 0xC7, 0xC3, 0xC0, 0x80};
+    ESP_RETURN_ON_ERROR(SendCommandWithData(0x0C, booster_soft_start, sizeof(booster_soft_start)),
+                        kTag, "booster soft-start failed");
+    state_ = EpaperPanelState::kActive;
     return ESP_OK;
 }
 

@@ -49,7 +49,10 @@ constexpr uint32_t kDisplayTaskStackWords = 4096;
 // How long DisplayTask waits for a new command, once EpaperPanel::NeedsGhostingFlush()
 // is true, before treating the gap as "input paused" and running the deferred full
 // refresh below instead of waiting for the panel's own hard ceiling to force it inline.
-constexpr uint32_t kGhostingFlushIdleMs = 500;
+// Long on purpose: a short gap fired the flash right after ordinary page changes while
+// the device was still in hand. The flush also runs before the display sleeps (see
+// SleepPanelLocked), when nobody is looking, so this one only catches long idle reads.
+constexpr uint32_t kGhostingFlushIdleMs = 15000;
 
 enum class DisplayCommandType {
     kSetScreen,
@@ -1407,6 +1410,15 @@ esp_err_t RefreshOverlayStateLocked(OverlayRefreshPolicy policy)
 esp_err_t SleepPanelLocked(const char* reason)
 {
     EpaperPanel& panel = Panel();
+    // Spend the ghosting flush now, while the device is being put down, rather than as a
+    // full-screen flash when it is next picked up. A clean base also lets the wake
+    // refresh be a differential partial.
+    if (panel.NeedsGhostingFlush()) {
+        const esp_err_t flush_err = RefreshCurrentScreenLocked(RefreshMode::kFull);
+        if (flush_err != ESP_OK) {
+            ESP_LOGW(kTag, "Pre-sleep ghosting flush failed: %s", esp_err_to_name(flush_err));
+        }
+    }
     ESP_RETURN_ON_ERROR(panel.Sleep(), kTag, "panel sleep failed");
     s_display_sleeping = true;
     ESP_LOGI(kTag, "Panel entered sleep for %s", reason);
@@ -2033,11 +2045,14 @@ esp_err_t WakeDisplay()
         return ESP_OK;
     }
 
-    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kFull),
+    // Partial: the panel re-inits from deep sleep and moves only the changed pixels
+    // (status bar time, sleep icon). It falls back to a full refresh by itself when the
+    // ghosting budget is spent or the base image is unknown.
+    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kPartial),
                         kTag,
                         "display wake refresh failed");
     s_display_sleeping = false;
-    ESP_LOGI(kTag, "Display woke with full refresh");
+    ESP_LOGI(kTag, "Display woke with partial refresh");
     return ESP_OK;
 }
 
@@ -2050,14 +2065,14 @@ esp_err_t WakeDisplayToScreen(ScreenId screen)
     std::lock_guard<std::mutex> lock(s_panel_mutex);
     s_current_screen.store(screen, std::memory_order_relaxed);
     if (!s_display_sleeping) {
-        return RefreshCurrentScreenLocked(RefreshMode::kFull);
+        return RefreshCurrentScreenLocked(RefreshMode::kPartial);
     }
 
-    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kFull),
+    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kPartial),
                         kTag,
                         "display wake-to-screen refresh failed");
     s_display_sleeping = false;
-    ESP_LOGI(kTag, "Display woke directly to screen=%d with full refresh",
+    ESP_LOGI(kTag, "Display woke directly to screen=%d with partial refresh",
              static_cast<int>(screen));
     return ESP_OK;
 }
@@ -2069,11 +2084,11 @@ esp_err_t RecoverAfterLightSleep()
     }
 
     std::lock_guard<std::mutex> lock(s_panel_mutex);
-    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kFull),
+    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kPartial),
                         kTag,
                         "display light-sleep recovery refresh failed");
     s_display_sleeping = false;
-    ESP_LOGI(kTag, "Display recovered after light sleep with forced full refresh");
+    ESP_LOGI(kTag, "Display recovered after light sleep with partial refresh");
     return ESP_OK;
 }
 
