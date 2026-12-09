@@ -142,7 +142,8 @@ budget (see `kMaxPartialRefreshesBeforeFlush` in
 `components/epaper_panel/ssd1677_driver.cpp`).
 
 Motion or user interaction wakes the display and restores the app surface
-with a full refresh.
+with a differential partial refresh (a pending ghost-clear flush already ran
+just before the display went to sleep).
 
 ## Light Sleep
 
@@ -190,7 +191,7 @@ The light-sleep sequence is:
     button polling before anything slow runs.
 11. Commit the wake transition immediately, without queueing a second wake event.
 12. Consume the wake-causing power-button event as wake-only.
-13. Restore the display with a forced full refresh, and reconnect Wi-Fi if it
+13. Restore the display with a partial refresh, and reconnect Wi-Fi if it
     didn't survive the sleep, even if software state has already moved back
     to awake.
 

@@ -780,7 +780,7 @@ void HandleDetailsBackIfRequested()
             err = ShowTopicEntriesScreen(display_service::RefreshMode::kPartial);
             break;
         default:
-            err = ShowHomeScreen(display_service::RefreshMode::kFull);
+            err = ShowHomeScreen(display_service::RefreshMode::kPartial);
             break;
     }
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
@@ -913,7 +913,7 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
         case footer_runtime::FooterFocusItem::kHome:
             result.play_feedback = true;
             result.feedback_cue = app_interaction::FeedbackCue::kClick;
-            err = ShowHomeScreen(display_service::RefreshMode::kFull);
+            err = ShowHomeScreen(display_service::RefreshMode::kPartial);
             break;
         case footer_runtime::FooterFocusItem::kSettings:
             result.play_feedback = true;

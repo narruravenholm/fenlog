@@ -90,6 +90,7 @@ private:
     esp_err_t RefreshFullBaseInternal(bool fast);
     esp_err_t InitFull(bool fast);
     esp_err_t InitPartial();
+    esp_err_t ReinitAfterDeepSleep();
     esp_err_t DisplayFullBase();
     esp_err_t TurnOnDisplay();
     esp_err_t TurnOnDisplayFast();

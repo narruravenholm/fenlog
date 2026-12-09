@@ -906,8 +906,9 @@ Current auto-sleep behavior:
 - The wake-causing power-button events are consumed as wake-only after light
   sleep, so they do not trigger normal power-button behavior or leave
   `shutdown_pending` set as an auto-sleep blocker.
-- After light-sleep wake, the display is restored to a blank screen with a
-  forced full refresh.
+- After light-sleep wake, the display is restored with a differential partial
+  refresh (the panel re-inits from deep sleep and keeps its base image); it
+  falls back to a full refresh when the ghosting budget is spent.
 - Inactivity is blocked while recording is active, armed, saving, or exporting;
   while a clip is playing back;
   while shutdown is pending; while an e-paper refresh is active; during
@@ -1338,8 +1339,8 @@ Current scope:
 - render the current active screen (the dashboard home, onboarding, any feature
   page, or the lock screen) together with the appropriate UI chrome
 - enter panel sleep without a special transitional text screen
-- restore the current screen with a forced full refresh after display wake or
-  light-sleep recovery
+- restore the current screen with a differential partial refresh after display
+  wake or light-sleep recovery (full only when the ghosting budget is spent)
 - log panel refresh metrics and expose refresh-in-progress state for
   auto-sleep blocking
 
@@ -1395,17 +1396,20 @@ Current refresh categories are:
   and the differential waveform moves only the changed pixels — there is no
   windowed/region variant because the panel cannot drive a sub-window (see the driver
   note above)
-- full base refresh: used for explicit full refresh requests, wake recovery, the
-  ghost-clear flush (see below), and other panel-reset cases
+- full base refresh: used for explicit full refresh requests, the ghost-clear
+  flush (see below), and other panel-reset cases. Wake from panel deep sleep is
+  a partial: `EpaperPanel::Sleep()` keeps the base image, and
+  `ReinitAfterDeepSleep()` restores the controller before the differential drive
 
 Ghost-clear flush: `EpaperPanel::NeedsGhostingFlush()` turns true after 8
 consecutive whole-screen partial refreshes (contrast on unchanged pixels fades
 with each one), but doesn't force anything by itself. `display_service::DisplayTask`
-polls its command queue with a short timeout (`kGhostingFlushIdleMs`, 500ms)
-once a flush is pending; a gap that long with no new command means input has
-paused, and that's when the deferred full refresh actually runs — invisible to
-active navigation (arrowing through a long list no longer triggers a flash
-mid-interaction). A hard ceiling (`kHardPartialRefreshCeiling`, 20) still
+polls its command queue with a timeout (`kGhostingFlushIdleMs`, 15s) once a
+flush is pending; a gap that long with no new command means the device is
+being read rather than used, and that's when the deferred full refresh runs.
+The pending flush also runs right before the panel sleeps (`SleepPanelLocked`),
+when nobody is looking, so picking the device up again needs no flash. A hard
+ceiling (`kHardPartialRefreshCeiling`, 30) still
 forces the flush inline in the panel driver if input never pauses long enough,
 so ghosting can't grow unbounded under continuous input.
 
