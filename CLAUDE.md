@@ -136,7 +136,6 @@ app/main -> power_service -> board -> axp2101 / pcf85063 -> ESP-IDF I2C/GPIO dri
          -> feedback_service -> system_sound_service -> audio_hal -> ESP-IDF I2S driver
          -> storage_service -> sd_card -> ESP-IDF SDMMC/FATFS drivers
          -> recording_service -> board (GetAudioCodec) -> audio_hal
-         -> playback_service -> board (GetAudioCodec) -> audio_hal
          -> display_service -> board -> epaper_panel -> ESP-IDF SPI/GPIO drivers
          -> imu_service -> board -> qmi8658 -> ESP-IDF I2C driver
 ```
@@ -187,22 +186,21 @@ Full detail: "Dependency Direction" in `docs/app-architecture.md`.
   to the AXP2101 and surfaces as PMIC interrupts (short press, long press, and
   a hardware-forced 6s rail cut).
 
-### Recording flow (press-and-hold, with review playback)
+### Recording flow (press-and-hold, no playback)
 
 `recording_session_service` owns the whole take, as a phase machine:
 
 ```
-kIdle -> kArmed -> kStartCue -> kRecording -> kStopCue -> kPlayingBack
+kIdle -> kArmed -> kStartCue -> kRecording -> kStopCue
       -> kAwaitingTagSelection -> kSaving -> kTranscribing -> kComplete
 ```
 
 Capture starts *before* the start cue finishes playing (waiting would swallow
 the speaker's first word) — a release during `kStartCue` defers the finish
-instead of dropping it. After the stop cue, the take is replayed to the user
-from PSRAM via `playback_service::PlayClip` *before* it's saved — this is why
-review comes before save: the `Discard` option in the tag menu can throw away a
-bad take without it ever reaching SD. Auto-sleep is blocked while
-`playback_service::IsPlaying()`.
+instead of dropping it. After the stop cue the tag menu opens straight away;
+the device never plays a recording back. The take is still only in PSRAM at
+that point, so the `Discard` option in the tag menu can throw away a bad take
+without it ever reaching SD.
 
 ### No touch controller
 
@@ -247,14 +245,12 @@ mechanics. See `docs/auto-sleep.md`.
 `audio_hal` wraps the ES8311 codec over I2S0 at a single 16 kHz full-duplex
 clock, chosen to match the recording/Gemini pipeline so nothing needs
 resampling. `board` keeps codec output (and the NS4150B power-amp enable) on
-for the codec's lifetime — per-event PA toggling was rejected because cues and
-clip playback share the one output and toggling clipped whichever stream
-started second. `system_sound_service` owns the decoded sound-cue catalog and
+for the codec's lifetime — per-event PA toggling was rejected because it
+clipped the start of cues. `system_sound_service` owns the decoded sound-cue catalog and
 serializes cue playback; `feedback_service` maps app-level events (startup,
 lock/unlock, button clicks, shutdown, errors) onto those cues without exposing
-codec details to `app_shell`. `playback_service` streams a recorded clip to
-the codec (from SD or straight from `recording_service`'s PSRAM chunks) for
-the Details-page Play button and the post-recording review step.
+codec details to `app_shell`. Sound cues are the only audio output: there is
+no playback of recordings on the device.
 
 ### Gemini integration
 

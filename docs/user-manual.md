@@ -94,8 +94,8 @@ This is the core interaction:
 2. **Speak.** Recordings are capped at **10 seconds** — Chroninkle is built
    for quick captures, not long dictation. If you keep holding past 10
    seconds, it stops automatically.
-3. **Release the Record button.** You'll hear a stop cue, and Chroninkle
-   immediately plays your recording back to you.
+3. **Release the Record button.** You'll hear a stop cue, and the tag menu
+   opens right away. Recordings are never played back on the device.
 4. **Choose a tag**, from a menu with five options:
    - **Note** — a general thought.
    - **Task** — something to do. (This is what shows up on the **Todos**
@@ -109,8 +109,7 @@ This is the core interaction:
      entries with). Nothing is saved to the SD card for this option,
      same as Discard below.
    - **Discard** — throws the recording away. Nothing is saved to the SD
-     card if you pick this — that's exactly why the review-then-tag order
-     exists: you get to hear it back before deciding.
+     card if you pick this.
 5. If you tagged it Note, Task, or Idea, and Chroninkle has WiFi and a
    Gemini key configured, it transcribes the recording in the
    background — you'll see a brief "Transcribing recording..." message,
@@ -148,8 +147,9 @@ Move between them by tilting the rocker and pressing it in to **Select**.
 
 These three screens share the same layout: recordings are grouped by the
 day they were made. Select a day to open it, and you'll see the individual
-recordings inside — each showing a snippet of its transcript (or "Audio
-only" if it hasn't been transcribed yet), its time, and its length. Tap the
+recordings inside — each showing a snippet of its transcript (or
+"Transcribing..." with a refresh icon if it hasn't been transcribed yet), its
+time, and its length. Tap the
 Record button to back out of an opened day and return to the list of days.
 
 What shows up where:
@@ -164,7 +164,6 @@ screen:
 
 | Action | Notes | Todos | Follow-up |
 |---|:---:|:---:|:---:|
-| Play recording *(only if audio still exists)* | ✓ | ✓ | ✓ |
 | View details | ✓ | ✓ | ✓ |
 | Follow up / Remove follow-up | ✓ | ✓ | — |
 | Turn to task | ✓ | — | — |
@@ -211,11 +210,9 @@ in 10% steps. Below that:
   one to check or uncheck it, then select **Done** to save. Multiple
   topics can be checked at once.
 - **Back** returns you to wherever you came from.
-- The last button is either **Play** (if a transcript exists) or
-  **Transcribe** (if it doesn't yet). If the transcript exists but the
-  audio file itself is gone (for example, after archiving, or if you
-  removed files over USB), this button disappears entirely rather than
-  offering to play nothing.
+- **Transcribe** appears next to Back only while the recording has no
+  transcript yet. Once a transcript exists, the button is gone. There is
+  no Play button: recordings are never played back on the device.
 
 ## Topics
 

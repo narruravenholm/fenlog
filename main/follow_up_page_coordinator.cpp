@@ -78,7 +78,7 @@ std::vector<FollowUpPageCoordinator::TimelineGroup> FollowUpPageCoordinator::Bui
         timeline_entry.follow_up = entry.metadata.follow_up;
         timeline_entry.follow_up_completed = entry.metadata.follow_up_completed;
         timeline_entry.item.header.icon_asset = project_assets::GetIcon(
-            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kAudio);
+            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kRefresh);
         // Every row here is a follow-up, so always show the pin.
         timeline_entry.item.header.tag_icon_asset = PinIcon();
         timeline_entry.item.header.time_text = timeline_format::FormatTimeLabel(entry.metadata.time_valid, entry.metadata.created_unix_seconds);
@@ -86,7 +86,7 @@ std::vector<FollowUpPageCoordinator::TimelineGroup> FollowUpPageCoordinator::Bui
             timeline_format::FormatDurationLabel(entry.metadata.duration_ms);
         timeline_entry.item.header.tag_text = timeline_format::TagText(entry.metadata.tag);
         timeline_entry.item.body_text =
-            has_transcription ? transcript : "Audio only follow-up item.";
+            has_transcription ? transcript : "Transcribing...";
         timeline_entry.item.accessory.kind = epaper_ui::ListItemAccessoryKind::kCheckbox;
         // The checkbox is a tap-to-complete affordance; completing clears the flag and the item
         // leaves the list, so it always renders unchecked.

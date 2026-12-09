@@ -87,13 +87,13 @@ std::vector<TodosPageCoordinator::TimelineGroup> TodosPageCoordinator::BuildGrou
         timeline_entry.completed = entry.metadata.completed;
         timeline_entry.archived = entry.metadata.archived;
         timeline_entry.item.header.icon_asset = project_assets::GetIcon(
-            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kAudio);
+            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kRefresh);
         timeline_entry.item.header.tag_icon_asset = entry.metadata.follow_up ? PinIcon() : nullptr;
         timeline_entry.item.header.time_text = timeline_format::FormatTimeLabel(entry.metadata.time_valid, entry.metadata.created_unix_seconds);
         timeline_entry.item.header.minute_seconds_text =
             timeline_format::FormatDurationLabel(entry.metadata.duration_ms);
         timeline_entry.item.header.tag_text = "Task";
-        timeline_entry.item.body_text = has_transcription ? transcript : "Audio only todo.";
+        timeline_entry.item.body_text = has_transcription ? transcript : "Transcribing...";
         timeline_entry.item.accessory.kind = epaper_ui::ListItemAccessoryKind::kCheckbox;
         timeline_entry.item.accessory.checked = entry.metadata.completed;
         groups[static_cast<size_t>(group_index)].entries.push_back(std::move(timeline_entry));

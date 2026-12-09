@@ -1357,7 +1357,7 @@ SaveResult SaveTranscript(const std::string& recording_id, const std::string& tr
     }
     if (result.transcript_saved) {
         // The recording now has a transcript (has_transcript flips true): recompute archive state
-        // and notify subscribers so any open page swaps "audio only" for the transcript live.
+        // and notify subscribers so any open page swaps "Transcribing..." for the transcript live.
         (void)Refresh();
     }
     return result;

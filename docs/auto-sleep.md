@@ -181,8 +181,8 @@ The light-sleep sequence is:
 7. Re-check the sleep blockers (`GetAutoSleepBlocker`) immediately before the
    point of no return, aborting entry (and unwinding the Wi-Fi stop and
    display transition above) if something started during the steps above —
-   most notably audio playback, since `WaitForPowerButtonReleased` alone can
-   poll for up to 5s.
+   most notably a recording or storage write, since `WaitForPowerButtonReleased`
+   alone can poll for up to 5s.
 8. Suspend the button-service polling timer, so light sleep's clock jump cannot
    replay a burst of missed ticks and destroy click classification on wake.
 9. Call `esp_light_sleep_start()`.
@@ -211,9 +211,6 @@ Current blockers:
 - recording active
 - recording armed
 - recording saving or exporting
-- audio playback (the post-recording review replay, and the Details page's
-  Play action) — re-checked immediately before `esp_light_sleep_start()`, not
-  just when the sleep timer first decides to enter light sleep
 - shutdown pending, including the shutdown confirmation modal
 - display refresh active
 - app-declared storage write activity

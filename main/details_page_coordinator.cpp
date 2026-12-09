@@ -10,7 +10,7 @@ using recording_archive_service::RecordingEntry;
 using page_navigation::NavigationItemRole;
 
 constexpr int kScrollStepPercent = 10;
-constexpr const char* kNoTranscriptMessage = "No transcript available.";
+constexpr const char* kNoTranscriptMessage = "Transcribing...";
 
 }  // namespace
 
@@ -70,12 +70,11 @@ void DetailsPageCoordinator::RefreshFromArchive(const std::vector<RecordingEntry
 
 void DetailsPageCoordinator::UpdateNavigationModel()
 {
-    // The primary action button is present for a recording (Play once a transcript
-    // exists, Transcribe otherwise) except when a transcript exists but the audio
-    // itself is gone -- there, "Play" would have nothing to do, so the control slot
-    // (and its focus target) is dropped entirely, matching show_transcribe_button in
-    // BuildState().
-    const bool want_primary = !(has_transcript_ && !has_audio_file_);
+    // The primary action button (Transcribe) only exists while a recording has no
+    // transcript yet. There is no on-device playback, so once a transcript exists the
+    // control slot (and its focus target) is dropped entirely, matching
+    // show_transcribe_button in BuildState().
+    const bool want_primary = !has_transcript_;
     const bool have_primary =
         navigation_model_.IndexOfRole(NavigationItemRole::kDetailsPageTranscribeButton) >= 0;
     if (want_primary == have_primary) {
@@ -154,13 +153,10 @@ epaper_ui::DetailsPageState DetailsPageCoordinator::BuildState() const
         IsRoleFocused(NavigationItemRole::kDetailsPageEditTopicsButton);
     state.back_button.label_text = "Back";
     state.back_button.selected = IsRoleFocused(NavigationItemRole::kDetailsPageBackButton);
-    // The primary action button sits beside Back: it plays the recording once a
-    // transcript exists, and otherwise transcribes it. (The reused button/role is
-    // still named "transcribe" in the layout; only the label and intent vary.)
-    // Hidden when a transcript exists but the audio itself is gone (e.g. removed via
-    // USB-OTG SD access) -- "Play" would otherwise show and silently do nothing.
-    state.show_transcribe_button = !(has_transcript_ && !has_audio_file_);
-    state.transcribe_button.label_text = has_transcript_ ? "Play" : "Transcribe";
+    // The primary action button sits beside Back and only appears while the recording
+    // still has no transcript. There is no on-device playback.
+    state.show_transcribe_button = !has_transcript_;
+    state.transcribe_button.label_text = "Transcribe";
     state.transcribe_button.selected =
         IsRoleFocused(NavigationItemRole::kDetailsPageTranscribeButton);
     return state;
@@ -196,7 +192,7 @@ void DetailsPageCoordinator::ApplyEntry(const RecordingEntry& entry)
 
     recording_header_ = {};
     recording_header_.icon_asset = project_assets::GetIcon(
-        has_transcript_ ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kAudio);
+        has_transcript_ ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kRefresh);
     recording_header_.tag_icon_asset =
         entry.metadata.follow_up ? project_assets::GetIcon(EmbeddedIconId::kPin) : nullptr;
     recording_header_.time_text = timeline_format::FormatTimeLabel(

@@ -112,7 +112,7 @@ bool IsPendingTodo(const recording_archive_service::RecordingEntry& entry)
 std::string TodoDisplayText(const recording_archive_service::RecordingEntry& entry)
 {
     const std::string trimmed = timeline_format::TrimTranscript(entry.transcript_text);
-    return entry.metadata.has_transcript && !trimmed.empty() ? trimmed : "Audio only todo.";
+    return entry.metadata.has_transcript && !trimmed.empty() ? trimmed : "Transcribing...";
 }
 
 esp_err_t UpdateDisplayState()

@@ -90,7 +90,7 @@ std::vector<TopicEntriesPageCoordinator::TimelineGroup> TopicEntriesPageCoordina
         TimelineEntry timeline_entry = {};
         timeline_entry.recording_id = entry.recording_id;
         timeline_entry.item.header.icon_asset = project_assets::GetIcon(
-            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kAudio);
+            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kRefresh);
         timeline_entry.item.header.tag_icon_asset =
             entry.metadata.follow_up ? project_assets::GetIcon(EmbeddedIconId::kPin) : nullptr;
         timeline_entry.item.header.time_text = timeline_format::FormatTimeLabel(
@@ -100,7 +100,7 @@ std::vector<TopicEntriesPageCoordinator::TimelineGroup> TopicEntriesPageCoordina
         // Unlike Notes (already filtered to Note+Idea) or Todos (already filtered to Task), this
         // view mixes all three tags, so the per-row tag text is what tells them apart.
         timeline_entry.item.header.tag_text = timeline_format::TagText(entry.metadata.tag);
-        timeline_entry.item.body_text = has_transcription ? transcript : "Audio only.";
+        timeline_entry.item.body_text = has_transcription ? transcript : "Transcribing...";
         timeline_entry.item.accessory.kind = epaper_ui::ListItemAccessoryKind::kNone;
         groups[static_cast<size_t>(group_index)].entries.push_back(std::move(timeline_entry));
     }

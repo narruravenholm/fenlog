@@ -869,14 +869,14 @@ std::vector<overlay_runtime::StickyNoteItem> BuildFollowUpStickyItems()
         // Recorded date on top (plain text); the tag sits in the header row, after the pin icon.
         item.date_text = timeline_format::FormatDateLabel(entry.metadata.created_local_date);
         item.header.icon_asset = project_assets::GetIcon(
-            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kAudio);
+            has_transcription ? EmbeddedIconId::kTranscribe : EmbeddedIconId::kRefresh);
         item.header.tag_icon_asset = project_assets::GetIcon(EmbeddedIconId::kPin);
         item.header.tag_text = timeline_format::TagText(entry.metadata.tag);
         item.header.time_text = timeline_format::FormatTimeLabel(
             entry.metadata.time_valid, entry.metadata.created_unix_seconds);
         item.header.minute_seconds_text =
             timeline_format::FormatDurationLabel(entry.metadata.duration_ms);
-        item.body_text = has_transcription ? transcript : "Audio only follow-up item.";
+        item.body_text = has_transcription ? transcript : "Transcribing...";
         items.push_back(std::move(item));
     }
     return items;
@@ -1227,7 +1227,7 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
             }
             // A saved transcript flips the recording's has_transcript flag, which fires an archive
             // event; HandleRecordingArchiveEvent re-syncs whichever page is on screen (so the card
-            // swaps "audio only" for the transcript). No page-specific reload is needed here.
+            // swaps "Transcribing..." for the transcript). No page-specific reload is needed here.
             break;
         }
         case recording_session_service::Phase::kFailed: {
@@ -1245,11 +1245,10 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
         }
         // kStartCue/kStopCue own their own audio, and kRecording is now reached only after
         // the start cue has finished -- emitting kRecordingStart here as well would put two
-        // sounds back to back on every take. kPlayingBack is the clip itself.
+        // sounds back to back on every take.
         case recording_session_service::Phase::kStartCue:
         case recording_session_service::Phase::kRecording:
         case recording_session_service::Phase::kStopCue:
-        case recording_session_service::Phase::kPlayingBack:
         case recording_session_service::Phase::kIdle:
         case recording_session_service::Phase::kArmed:
         case recording_session_service::Phase::kSaving:

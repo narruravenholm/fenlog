@@ -47,8 +47,6 @@ onboarding, and a set of feature pages plus overlays) built on:
   streams cues to the codec.
 - A `feedback_service` component that owns app-facing interaction feedback
   policy and maps app events onto sound cues.
-- A `playback_service` component that streams a clip to the codec, either from a
-  WAV file on SD or straight from the PSRAM chunks `recording_service` holds.
 - A `design_tokens` component that owns shared product UI constants such as
   spacing, colors, typography roles, and component sizing.
 - An `epaper_ui` component that owns the reusable e-paper presentation
@@ -180,7 +178,6 @@ components/
   imu_service/
   page_navigation/
   pcf85063/
-  playback_service/
   power_service/
   project_assets/
   qmi8658/
@@ -745,7 +742,7 @@ timezone selection plus NTP.
 cue to the tag menu. The phase machine is:
 
 ```text
-kIdle -> kArmed -> kStartCue -> kRecording -> kStopCue -> kPlayingBack
+kIdle -> kArmed -> kStartCue -> kRecording -> kStopCue
       -> kAwaitingTagSelection -> kSaving -> kTranscribing -> kComplete
 ```
 
@@ -759,27 +756,19 @@ kIdle -> kArmed -> kStartCue -> kRecording -> kStopCue -> kPlayingBack
   (`s_finish_pending_after_start_cue`); without that, a hold barely longer than
   the cue would never stop.
 - **kStopCue** — release finishes capture and plays the stop cue
-  (`SoundCue::kInterrupt`). Playback waits for the cue to complete rather than
-  overlapping it, since both share the one codec output.
-- **kPlayingBack** — the take is replayed to the user from the PSRAM chunks, via
-  `playback_service::PlayClip`, on a short-lived worker task. Playback blocks for
-  the length of the clip, so it cannot run on the cue-callback task.
-- **kAwaitingTagSelection** — the tag menu opens. **The clip is still only in
-  PSRAM at this point.** That is the reason playback comes first: the user hears
-  the take, and the menu's `Discard` option throws away a bad one without it ever
-  reaching the SD card. Saving happens in `kSaving`, after a tag is chosen.
+  (`SoundCue::kInterrupt`).
+- **kAwaitingTagSelection** — the tag menu opens as soon as the stop cue ends.
+  There is no on-device playback of the take. **The clip is still only in PSRAM
+  at this point**, so the menu's `Discard` option throws away a bad take without
+  it ever reaching the SD card. Saving happens in `kSaving`, after a tag is
+  chosen.
 
-Every route out of `kStopCue` converges on `AdvanceToTagSelection` — playback
-finished, playback could not start, or the stop cue itself failed — so a missing
-or broken cue degrades to "no replay" rather than stranding the session.
+Every route out of `kStopCue` converges on `AdvanceToTagSelection` — the stop
+cue completed or failed — so a missing or broken cue never strands the session.
 
 Cue callbacks carry a token that is bumped on every queued cue and on
 `ResetToIdleLocked`, so a result arriving after a cancel is dropped instead of
 driving a stale transition.
-
-Auto-sleep is blocked while `playback_service::IsPlaying()`, since neither the
-replay nor the Details page's play action touches recording state and the
-inactivity timer would otherwise keep counting through the clip.
 
 ## Task Mapping
 
@@ -808,7 +797,6 @@ On single-core builds, the shared task config maps the app core back to CPU0.
 | `wifi_callbacks` | `wifi_service` | 3 | CPU0 | App-facing Wi-Fi event delivery outside ESP event callbacks. |
 | `storage_service` | `storage_service` | 2 | CPU1 | Long-running SD operations such as format. |
 | `timezone_sync` | `timezone_service` | 2 | CPU0 | SNTP sync, system-time update, and RTC writeback. |
-| `clip_playback` | `recording_session_service` | 2 | CPU1 | Short-lived worker that replays a just-recorded clip. |
 | `transcribe_retry` | `transcription_retry_service` | 2 | CPU1 | One-shot batch retry of offline-queued transcriptions. Runs on its own task rather than `gemini_service`'s shared worker: it blocks waiting on a transcription result that is itself queued onto that same worker, which would otherwise never get a turn to run. |
 
 The mapping intentionally keeps long-running SD work below input and audio
@@ -1219,23 +1207,6 @@ afterward. Tearing the card back down after boot caused the panel to log a
 refresh without visibly updating the screen. Treat "SD first, then display, and
 keep SD mounted" as a required startup policy on this hardware revision.
 
-### `components/playback_service`
-
-This component streams a clip to the codec. It is deliberately dumb: no policy,
-no task ownership, no state beyond "am I playing".
-
-Current scope:
-
-- `PlayFile(path)` streams a 16 kHz mono 16-bit PCM WAV from SD
-- `PlayClip(clip)` streams the PSRAM chunks `recording_service` already holds,
-  with no SD round-trip
-- `IsPlaying()` / `Stop()` for callers that need to interrupt
-
-Both entry points block for the length of the clip, so callers run them on a
-short-lived worker task. `PlayClip` exists for the review step after recording:
-at that point the take has deliberately not been written to SD yet, so a clip the
-user discards never touches the card.
-
 ### `components/recording_service`
 
 This is the app-facing voice-input recording layer. It composes the `audio_hal`
@@ -1253,10 +1224,9 @@ Current scope:
   `GetRecordedClip()`
 - save the latest clip as a mono 16-bit PCM WAV file on MicroSD
 
-The service does not implement playback. It owns the clip and hands it out via
-`GetRecordedClip()`; `playback_service` is what streams one to the codec. That
-split is deliberate — the recording layer should not grow an output path, and
-`playback_service` should not know how a clip was produced.
+The service has no output path: recordings are never played back on the device.
+It owns the clip and hands it out via `GetRecordedClip()` for saving and
+transcription.
 
 Future voice-product work should build VAD, upload/transcription, and display
 status on top of this service rather than pushing those policies down into
@@ -1577,13 +1547,8 @@ app / integration code
   -> recording_service
        -> board (GetAudioCodec)
        -> audio_hal -> ESP-IDF I2S/I2C drivers
-  -> playback_service
-       -> board (GetAudioCodec)
-       -> audio_hal
-       -> recording_service (RecordedClip only)
   -> recording_session_service
        -> recording_service
-       -> playback_service
        -> system_sound_service
   -> display_service
        -> epaper_panel -> ESP-IDF SPI/GPIO drivers
@@ -1597,6 +1562,6 @@ Avoid making `axp2101`, `pcf85063`, `sd_card`, `epaper_panel`, `qmi8658`, or
 the hardware through `board` accessors such as `GetPmic()` and
 `GetAudioCodec()`.
 
-`playback_service` depends on `recording_service` only for the `RecordedClip`
-type it streams. The reverse edge must not exist: `recording_service` owns
-capture and clip ownership, and does not gain an output path.
+`recording_service` owns capture and clip ownership and has no output path;
+the only audio the device plays is the sound-cue catalog via
+`system_sound_service`.

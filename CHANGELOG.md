@@ -8,6 +8,18 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Removed
+
+- On-device playback of recordings. After a recording, the tag menu opens
+  right after the stop cue instead of replaying the take first. The
+  "Play recording" option is gone from the Notes, Todos and Follow-up menus,
+  and Details no longer has a Play button.
+
+### Changed
+
+- Recordings without a transcript now show "Transcribing..." with a refresh
+  icon instead of "Audio only" (lists, Follow-up, lock screen and Details).
+
 ## [1.0.0] - 2026-09-24
 
 This is the last planned release before v2, a complete front-end rewrite
