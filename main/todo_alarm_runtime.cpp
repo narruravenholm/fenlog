@@ -8,6 +8,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "feature_flags.h"
 #include "feedback_service.h"
 #include "timeline_format.h"
 #include "timezone_service.h"
@@ -71,7 +72,11 @@ void Evaluate()
     DueChangedCallback callback = nullptr;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        std::vector<DueAlarm> due = ComputeDueLocked(today, minutes_now);
+        // Settings > Features: Todo alarms (or Todos) off -> nothing is ever due.
+        const feature_flags::Flags flags = feature_flags::Get();
+        std::vector<DueAlarm> due = flags.todos && flags.todo_alarms
+                                        ? ComputeDueLocked(today, minutes_now)
+                                        : std::vector<DueAlarm>{};
         changed = due.size() != s_due.size() ||
                   !std::equal(due.begin(), due.end(), s_due.begin(),
                               [](const DueAlarm& a, const DueAlarm& b) {
@@ -87,7 +92,7 @@ void Evaluate()
     }
     if (ring) {
         for (int i = 0; i < kLoudRepeats; ++i) {
-            (void)feedback_service::Play(feedback_service::FeedbackEvent::kModalOpen);
+            (void)feedback_service::Play(feedback_service::FeedbackEvent::kAlarm);
         }
     }
     if (changed && callback != nullptr) {

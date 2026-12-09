@@ -268,7 +268,10 @@ void AdvanceToTagSelection(const char* reason)
         s_snapshot.last_error_code.clear();
         s_snapshot.last_error_message.clear();
     }
-    (void)SubmitTagSelection(kAutoSaveTagIndex);
+    // "+ Add by voice" on the topic list armed this take as a new topic instead of a Note.
+    const int topic_index = TopicOptionIndex();
+    (void)SubmitTagSelection(ConsumeTopicCaptureArmed() && topic_index >= 0 ? topic_index
+                                                                            : kAutoSaveTagIndex);
 }
 
 // Fires once the stop cue has finished (or failed); the tag menu follows right away.

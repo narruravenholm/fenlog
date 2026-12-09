@@ -221,13 +221,16 @@ NavigationModel BuildSettingsTopicsPageNavigationModel(int topic_count)
     return model;
 }
 
-NavigationModel BuildDashboardPageNavigationModel()
+NavigationModel BuildDashboardPageNavigationModel(uint8_t hidden_mask)
 {
     NavigationModel model = {};
     model.scope = NavigationScope::kDashboard;
 
     // Must match epaper_ui::kDashboardMenuItemCount (dashboard_page.h).
     for (int index = 0; index < 5; ++index) {
+        if ((hidden_mask & (1u << index)) != 0) {
+            continue;
+        }
         AddItem(model, NavigationItemSection::kDashboardPageMenu,
                 NavigationItemRole::kDashboardMenuItem, index);
     }

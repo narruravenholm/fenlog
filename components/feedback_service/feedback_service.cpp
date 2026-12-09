@@ -27,6 +27,7 @@ SoundCue CueForEvent(FeedbackEvent event)
         case FeedbackEvent::kRecordingStart:
             return SoundCue::kButtonActivate;
         case FeedbackEvent::kModalOpen:
+        case FeedbackEvent::kAlarm:
             return SoundCue::kModalNotification;
         case FeedbackEvent::kButtonClick:
         case FeedbackEvent::kButtonDoubleClick:
@@ -65,7 +66,8 @@ void SetMuted(bool muted)
 
 esp_err_t Play(FeedbackEvent event)
 {
-    if (s_muted.load(std::memory_order_relaxed) && event != FeedbackEvent::kError) {
+    if (s_muted.load(std::memory_order_relaxed) && event != FeedbackEvent::kError &&
+        event != FeedbackEvent::kAlarm) {
         return ESP_OK;
     }
     SystemSoundService::GetInstance().PlayCue(CueForEvent(event));

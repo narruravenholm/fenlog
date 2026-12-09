@@ -145,7 +145,8 @@ NavigationModel BuildSettingsStoragePageNavigationModel();
 NavigationModel BuildSettingsTodosPageNavigationModel();
 NavigationModel BuildSettingsTopicsPageNavigationModel(int topic_count);
 NavigationModel BuildSettingsAboutPageNavigationModel();
-NavigationModel BuildDashboardPageNavigationModel();
+// hidden_mask: bit per dashboard menu slot that Settings > Features switched off.
+NavigationModel BuildDashboardPageNavigationModel(uint8_t hidden_mask = 0);
 NavigationModel BuildTopicsBrowsePageNavigationModel(int topic_count);
 // with_summarize adds a focusable Summarize button (shown only once the topic has at least one
 // entry), same shape as BuildDetailsPageNavigationModel's with_transcribe.

@@ -103,6 +103,17 @@ void DashboardPageCoordinator::PrepareForShow()
     focus_.Configure(navigation_model_.item_count, 0);
 }
 
+bool DashboardPageCoordinator::SetHiddenMask(uint8_t hidden_mask)
+{
+    if (hidden_mask == hidden_mask_) {
+        return false;
+    }
+    hidden_mask_ = hidden_mask;
+    navigation_model_ = page_navigation::BuildDashboardPageNavigationModel(hidden_mask_);
+    focus_.Configure(navigation_model_.item_count, 0);
+    return true;
+}
+
 bool DashboardPageCoordinator::MoveFocus(int delta)
 {
     if (delta == 0) {
@@ -169,6 +180,7 @@ epaper_ui::DashboardPageState DashboardPageCoordinator::BuildState() const
     }
 
     state.menu.selected_index = FocusedMenuIndex();
+    state.menu.hidden_mask = hidden_mask_;
     state.menu.shows_follow_up_badge = archive_.follow_up_recording_count > 0;
     state.menu.shows_notes_badge = archive_.notes_recording_count > 0;
     // Todos counts what is still open, like the progress line above it.

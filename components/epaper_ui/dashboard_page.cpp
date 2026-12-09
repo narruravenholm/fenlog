@@ -48,9 +48,36 @@ ProgressBarStyle ProgressStyle(int width)
     return style;
 }
 
+bool IsHidden(const DashboardPageState& state, int index)
+{
+    return (state.menu.hidden_mask & (1u << index)) != 0;
+}
+
+// Row position of slot `index` among the visible items, or -1 when hidden.
+int VisualRow(const DashboardPageState& state, int index)
+{
+    if (IsHidden(state, index)) {
+        return -1;
+    }
+    int row = 0;
+    for (int i = 0; i < index; ++i) {
+        row += IsHidden(state, i) ? 0 : 1;
+    }
+    return row;
+}
+
+int VisibleCount(const DashboardPageState& state)
+{
+    int count = 0;
+    for (int i = 0; i < kDashboardMenuItemCount; ++i) {
+        count += IsHidden(state, i) ? 0 : 1;
+    }
+    return count;
+}
+
 MenuContainerState MenuState(const DashboardPageState& state)
 {
-    return {state.menu.selected_index, kDashboardMenuItemCount};
+    return {state.menu.selected_index, VisibleCount(state)};
 }
 
 MenuContainerStyle MenuStyle(int width)
@@ -176,12 +203,12 @@ UiRect DashboardMenuItemBounds(int portrait_width,
                                const DashboardPageState& state,
                                int index)
 {
-    if (index < 0 || index >= kDashboardMenuItemCount) {
+    if (index < 0 || index >= kDashboardMenuItemCount || IsHidden(state, index)) {
         return {};
     }
     const Layout layout = BuildLayout(portrait_width, portrait_height, state);
     return MenuContainerItemBounds(kMargin, layout.menu_y, MenuState(state),
-                                   MenuStyle(PageWidth(portrait_width)), index);
+                                   MenuStyle(PageWidth(portrait_width)), VisualRow(state, index));
 }
 
 bool HitTestDashboardMenuItem(int portrait_width,
@@ -242,9 +269,14 @@ void DrawDashboardPage(uint8_t* framebuffer,
                         ProgressStyle(page_width));
     }
 
+    const int visible_count = VisibleCount(state);
     for (int index = 0; index < kDashboardMenuItemCount; ++index) {
+        const int row = VisualRow(state, index);
+        if (row < 0) {
+            continue;
+        }
         const UiRect bounds = MenuContainerItemBounds(kMargin, layout.menu_y, MenuState(state),
-                                                      MenuStyle(page_width), index);
+                                                      MenuStyle(page_width), row);
         MenuItemState item = {};
         item.label_text = DashboardMenuItemLabel(index);
         item.selected = index == state.menu.selected_index;
@@ -254,7 +286,7 @@ void DrawDashboardPage(uint8_t* framebuffer,
         MenuItemStyle item_style = {};
         item_style.width = bounds.width;
         item_style.height = bounds.height;
-        if (index == kDashboardMenuItemCount - 1) {
+        if (row == visible_count - 1) {
             item_style.bottom_border_thickness = 0;  // no separator under the last row
         }
         DrawMenuItem(framebuffer, raw_width, raw_height, portrait_width, portrait_height, bounds.x,

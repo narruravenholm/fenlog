@@ -1,5 +1,7 @@
 #include "dashboard_page_runtime.h"
 
+#include "feature_flags.h"
+
 #include <climits>
 #include <mutex>
 
@@ -209,6 +211,35 @@ esp_err_t SyncFromService(bool request_refresh_if_active)
         ESP_LOGW(kTag, "Dashboard sync failed: %s", esp_err_to_name(err));
     }
     return err;
+}
+
+void ApplyFeatureFlags(bool request_refresh)
+{
+    const feature_flags::Flags flags = feature_flags::Get();
+    const auto bit = [](epaper_ui::DashboardMenuItem item) {
+        return static_cast<uint8_t>(1u << static_cast<int>(item));
+    };
+    uint8_t mask = 0;
+    if (!flags.follow_up) {
+        mask |= bit(epaper_ui::DashboardMenuItem::kFollowUp);
+    }
+    if (!flags.todos) {
+        mask |= bit(epaper_ui::DashboardMenuItem::kTodos);
+    }
+    if (!flags.shopping) {
+        mask |= bit(epaper_ui::DashboardMenuItem::kShopping);
+    }
+    if (!flags.books) {  // Articles need a server; Reading is Books only for now.
+        mask |= bit(epaper_ui::DashboardMenuItem::kReading);
+    }
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        changed = s_coordinator.SetHiddenMask(mask);
+    }
+    if (changed && request_refresh) {
+        (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+    }
 }
 
 void SetDueAlarms(int count, const std::string& first_title, const std::string& since_text)

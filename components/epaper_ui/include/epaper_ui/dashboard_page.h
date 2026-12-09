@@ -27,6 +27,9 @@ enum class DashboardMenuItem : int {
 
 struct DashboardPageMenuState {
     int selected_index = -1;
+    // Bit per DashboardMenuItem slot: switched off in Settings > Features, not drawn; the
+    // remaining rows close up.
+    uint8_t hidden_mask = 0;
     bool shows_follow_up_badge = false;
     bool shows_notes_badge = false;
     bool shows_todos_badge = false;

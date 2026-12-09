@@ -17,6 +17,8 @@ enum class FeedbackEvent {
     kButtonLongPress,
     kShutdown,
     kError,
+    // Loud todo alarm: plays even with Settings > Sounds off.
+    kAlarm,
 };
 
 esp_err_t Init();

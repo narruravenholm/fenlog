@@ -559,7 +559,7 @@ esp_err_t ShowNotesScreen(display_service::RefreshMode refresh_mode)
 }
 
 // Opened from the Home "Shopping" row (Home redesign branch wires that row here).
-[[maybe_unused]] esp_err_t ShowShoppingScreen(display_service::RefreshMode refresh_mode)
+esp_err_t ShowShoppingScreen(display_service::RefreshMode refresh_mode)
 {
     SyncStatusBarState("show_shopping_screen");
     // Same order as ShowNotesScreen: sync before resetting focus / the footer projection.
@@ -1046,12 +1046,10 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
 // page does not exist yet, letting dashboard_page_runtime fall back to its "coming soon" toast.
 bool HandleDashboardMenuItem(int menu_index, void*)
 {
-    // Shopping has no list of its own on this branch yet; it opens the topic browser until the
-    // Shopping section lands.
     if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kShopping)) {
-        const esp_err_t err = ShowTopicsBrowseScreen(display_service::RefreshMode::kPartial);
+        const esp_err_t err = ShowShoppingScreen(display_service::RefreshMode::kPartial);
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-            ESP_LOGW(kTag, "Show topics browse screen failed: %s", esp_err_to_name(err));
+            ESP_LOGW(kTag, "Show shopping screen failed: %s", esp_err_to_name(err));
         }
         return true;
     }
@@ -1265,15 +1263,6 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
 
     switch (event.snapshot.phase) {
         case recording_session_service::Phase::kAwaitingTagSelection: {
-            // "+ Add by voice" armed on the tag list: file this take as a topic directly.
-            // This handler runs under the session lock, so submit from the worker task.
-            if (recording_session_service::ConsumeTopicCaptureArmed()) {
-                gemini_service::RunOnWorker([]() {
-                    (void)recording_session_service::SubmitTagSelection(
-                        recording_session_service::TopicOptionIndex());
-                });
-                break;
-            }
             time_page_runtime::ClearPendingSelectModal();
             settings_todos_page_runtime::ClearPendingSelectModal();
             const esp_err_t err =
@@ -1965,6 +1954,7 @@ void ApplyFeatureFlags(const feature_flags::Flags& flags)
     // Sounds off mutes UI sounds; Todos off empties the lock screen TO-DO list.
     feedback_service::SetMuted(!flags.sounds);
     (void)lock_screen_runtime::RefreshTodoSummary();
+    dashboard_page_runtime::ApplyFeatureFlags();
 }
 
 void InitFeedbackService()
@@ -1972,6 +1962,8 @@ void InitFeedbackService()
     (void)feature_flags::Init();
     feedback_service::SetMuted(!feature_flags::Get().sounds);
     feature_flags::SetChangeHandler(&ApplyFeatureFlags);
+    // Boot: hide switched-off Home rows before the first paint (no refresh yet).
+    dashboard_page_runtime::ApplyFeatureFlags(/*request_refresh=*/false);
     const esp_err_t err = feedback_service::Init();
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "Feedback service init failed: %s", esp_err_to_name(err));
@@ -2003,7 +1995,21 @@ void InitLockScreenRuntime()
     }
     // Todo alarms: fed by the lock screen todo-summary scan, so start it alongside.
     const esp_err_t alarm_err =
-        todo_alarm_runtime::Init([]() { todos_page_runtime::RequestClockRefresh(); });
+        todo_alarm_runtime::Init([]() {
+            todos_page_runtime::RequestClockRefresh();
+            // Home due banner (design S91/S91b): count, newest title, since the earliest one.
+            const std::vector<todo_alarm_runtime::DueAlarm> due = todo_alarm_runtime::GetDueAlarms();
+            std::string since;
+            if (!due.empty() && due.back().alarm_minutes >= 0) {
+                char buf[8];
+                std::snprintf(buf, sizeof(buf), "%02d:%02d", due.back().alarm_minutes / 60,
+                              due.back().alarm_minutes % 60);
+                since = buf;
+            }
+            dashboard_page_runtime::SetDueAlarms(static_cast<int>(due.size()),
+                                                 due.empty() ? std::string() : due.front().title,
+                                                 since);
+        });
     if (alarm_err != ESP_OK) {
         ESP_LOGW(kTag, "Todo alarm runtime init failed: %s", esp_err_to_name(alarm_err));
     }
