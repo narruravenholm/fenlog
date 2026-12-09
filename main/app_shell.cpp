@@ -2001,7 +2001,7 @@ void InitLockScreenRuntime()
             const std::vector<todo_alarm_runtime::DueAlarm> due = todo_alarm_runtime::GetDueAlarms();
             std::string since;
             if (!due.empty() && due.back().alarm_minutes >= 0) {
-                char buf[8];
+                char buf[16];
                 std::snprintf(buf, sizeof(buf), "%02d:%02d", due.back().alarm_minutes / 60,
                               due.back().alarm_minutes % 60);
                 since = buf;
