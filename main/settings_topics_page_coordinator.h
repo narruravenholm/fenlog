@@ -1,6 +1,9 @@
 #ifndef SETTINGS_TOPICS_PAGE_COORDINATOR_H_
 #define SETTINGS_TOPICS_PAGE_COORDINATOR_H_
 
+#include <map>
+#include <string>
+
 #include "epaper_ui/settings_topics_page.h"
 #include "page_navigation/navigation_model.h"
 #include "page_navigation/roving_focus.h"
@@ -30,8 +33,13 @@ public:
     const page_navigation::NavigationModel& navigation_model() const { return navigation_model_; }
     const page_navigation::RovingFocus& focus() const { return focus_; }
 
+    // Entries per topic id (notes + shopping items), shown next to each tag.
+    void SetEntryCounts(std::map<std::string, int> counts) { entry_counts_ = std::move(counts); }
+
 private:
     void RebuildNavigationModel(int topic_count);
+
+    std::map<std::string, int> entry_counts_ = {};
 
     page_navigation::NavigationModel navigation_model_ =
         page_navigation::BuildSettingsTopicsPageNavigationModel(0);

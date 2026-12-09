@@ -8,6 +8,14 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Added
+
+- Topics (Fenlog design, section 7): tags can be "suggested by the AI" or
+  "pending delete" (removed one day later, C4). The tag list shows entry
+  counts and state; per-state popups Keep / Remove, Keep using / Rename /
+  Pending delete, Keep using / Delete now. "+ Add by voice" turns the next
+  recording into a tag. `topic_service::CreateSuggested` for the AI.
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens

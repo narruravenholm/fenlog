@@ -348,11 +348,17 @@ yourself. You can also create a topic by voice without coming here at
 all — see the **Topic** tag option in [Recording a
 thought](#recording-a-thought).
 
-- **New topic** — opens the keyboard to type a name.
-- Select an existing topic to **Rename** (opens the keyboard) or
-  **Delete** it. Deleting asks you to confirm; anything already
-  tagged with that topic simply loses
-  it, keeping any other topics it has.
+Each row shows the tag and how many entries use it, or "suggested" (added
+by the AI, not confirmed yet) or "pending delete".
+
+- **+ Add by voice** — then hold the mic and say the tag; that take becomes
+  a new tag instead of a note.
+- Select a **suggested** tag: **Keep** (the AI uses it from now on) or
+  **Remove**.
+- Select a **used** tag: **Keep using**, **Rename** (keyboard) or
+  **Pending delete** — the AI stops using it right away and it is deleted
+  a day later; its entries simply lose the tag.
+- Select a **pending delete** tag: **Keep using** or **Delete now**.
 
 ## Locking, sleep, and battery
 

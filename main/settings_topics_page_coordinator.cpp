@@ -58,8 +58,19 @@ epaper_ui::SettingsTopicsPageState SettingsTopicsPageCoordinator::BuildState(
 
     const int focused_index = FocusedTopicIndex();
     state.topics_list.items.reserve(snapshot.topics.size());
+    // Design "Notes tags": name + state ("14 notes", "suggested", "pending delete").
     for (const topic_service::Topic& topic : snapshot.topics) {
-        state.topics_list.items.push_back({.label_text = topic.name});
+        std::string label = topic.name + " - ";
+        if (topic.pending_delete_since > 0) {
+            label += "pending delete";
+        } else if (topic.suggested) {
+            label += "suggested";
+        } else {
+            const auto it = entry_counts_.find(topic.id);
+            const int count = it != entry_counts_.end() ? it->second : 0;
+            label += std::to_string(count) + (count == 1 ? " entry" : " entries");
+        }
+        state.topics_list.items.push_back({.label_text = label});
     }
     state.topics_list.focused = focused_index >= 0;
     state.topics_list.active = focused_index >= 0;
@@ -67,7 +78,7 @@ epaper_ui::SettingsTopicsPageState SettingsTopicsPageCoordinator::BuildState(
         focused_index >= 0 ? focused_index : epaper_ui::kSelectListNoSelection;
 
     state.new_topic_button = {
-        .label_text = "New topic",
+        .label_text = "+ Add by voice",
         .selected = IsRoleFocused(NavigationItemRole::kSettingsTopicsNewTopicButton),
     };
     state.back = {

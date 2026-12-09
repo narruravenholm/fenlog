@@ -113,6 +113,12 @@ bool HandlePowerPressDown(const Context& context);
 bool HandlePowerLongPressStart(const Context& context);
 bool HandlePowerPressUp(const Context& context);
 bool SubmitTagSelection(int selected_index);
+// "+ Add by voice" on the tag list: the next take skips the tag menu and becomes a topic.
+void ArmTopicCapture();
+// True once after ArmTopicCapture (cleared by the call). Index of the Topic tag option, for
+// SubmitTagSelection.
+bool ConsumeTopicCaptureArmed();
+int TopicOptionIndex();
 // Re-run transcription on an already-archived recording (e.g. an audio-only idea). Reuses the
 // live transcription pipeline: on success the transcript is saved to SD and the usual toasts
 // fire. Returns false if it can't start (busy, clip unreadable, provider not ready).

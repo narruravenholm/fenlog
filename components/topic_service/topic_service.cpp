@@ -128,6 +128,13 @@ std::string BuildRegistryJson(const std::vector<Topic>& topics)
         cJSON_AddStringToObject(item, "name", topic.name.c_str());
         cJSON_AddNumberToObject(item, "created_unix_seconds",
                                 static_cast<double>(topic.created_unix_seconds));
+        if (topic.suggested) {
+            cJSON_AddBoolToObject(item, "suggested", true);
+        }
+        if (topic.pending_delete_since > 0) {
+            cJSON_AddNumberToObject(item, "pending_delete_since",
+                                    static_cast<double>(topic.pending_delete_since));
+        }
         cJSON_AddItemToArray(array, item);
     }
     cJSON_AddItemToObject(root, "topics", array);
@@ -174,6 +181,11 @@ bool ParseRegistryJson(const std::string& json_text, std::vector<Topic>* topics_
         cJSON* created = cJSON_GetObjectItemCaseSensitive(item, "created_unix_seconds");
         if (cJSON_IsNumber(created)) {
             topic.created_unix_seconds = static_cast<int64_t>(created->valuedouble);
+        }
+        topic.suggested = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(item, "suggested"));
+        cJSON* pending = cJSON_GetObjectItemCaseSensitive(item, "pending_delete_since");
+        if (cJSON_IsNumber(pending)) {
+            topic.pending_delete_since = static_cast<int64_t>(pending->valuedouble);
         }
         topics.push_back(std::move(topic));
     }
@@ -397,6 +409,66 @@ bool Delete(const std::string& id)
 
     NotifyHandler();
     return true;
+}
+
+std::string CreateSuggested(const std::string& name)
+{
+    const std::string id = Create(name);
+    if (!id.empty()) {
+        (void)SetState(id, true, 0);
+    }
+    return id;
+}
+
+bool SetState(const std::string& id, bool suggested, int64_t pending_delete_since)
+{
+    Topic previous;
+    std::vector<Topic> topics_copy;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (!s_snapshot.storage_available) {
+            return false;
+        }
+        auto it = std::find_if(s_snapshot.topics.begin(), s_snapshot.topics.end(),
+                               [&](const Topic& topic) { return topic.id == id; });
+        if (it == s_snapshot.topics.end()) {
+            return false;
+        }
+        previous = *it;
+        it->suggested = suggested;
+        it->pending_delete_since = pending_delete_since;
+        topics_copy = s_snapshot.topics;
+    }
+    if (!PersistRegistry(topics_copy)) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        auto it = std::find_if(s_snapshot.topics.begin(), s_snapshot.topics.end(),
+                               [&](const Topic& topic) { return topic.id == id; });
+        if (it != s_snapshot.topics.end()) {
+            *it = previous;
+        }
+        return false;
+    }
+    NotifyHandler();
+    return true;
+}
+
+int PurgeExpiredPendingDeletes(int64_t now_unix_seconds)
+{
+    std::vector<std::string> expired;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        for (const Topic& topic : s_snapshot.topics) {
+            if (topic.pending_delete_since > 0 && now_unix_seconds > 0 &&
+                now_unix_seconds - topic.pending_delete_since >= kPendingDeleteSeconds) {
+                expired.push_back(topic.id);
+            }
+        }
+    }
+    int removed = 0;
+    for (const std::string& id : expired) {
+        removed += Delete(id) ? 1 : 0;
+    }
+    return removed;
 }
 
 }  // namespace topic_service
