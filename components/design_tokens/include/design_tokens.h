@@ -26,6 +26,8 @@ enum class TypographyRole : uint8_t {
     kInputValue,
     kLabelSmall,
     kDisplayXL,
+    // Splash wordmark ("Fenlog"): the largest full-alphabet Inter Black that fits the width.
+    kWordmark,
 };
 
 namespace spacing {
@@ -115,6 +117,8 @@ constexpr TypographySpec TypographySpecForRole(TypographyRole role)
             return {typography::k26, font_weight::kSemibold, 1, 0};
         case TypographyRole::kDisplayXL:
             return {typography::k165, font_weight::kBlack, 1, 0};
+        case TypographyRole::kWordmark:
+            return {typography::k55, font_weight::kBlack, 1, 0};
     }
 
     return {};

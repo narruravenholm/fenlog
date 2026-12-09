@@ -1,6 +1,8 @@
 #ifndef ONBOARDING_PAGE_RUNTIME_H_
 #define ONBOARDING_PAGE_RUNTIME_H_
 
+#include <string>
+
 #include "app_interaction_target.h"
 #include "display_service.h"
 #include "esp_err.h"
@@ -22,6 +24,17 @@ void ResetFocus();
 // Close is deferred so the screen change happens after input dispatch returns. Activation calls
 // RequestDismiss(); app_shell polls ConsumePendingDismiss() to finish onboarding + show the dashboard.
 void RequestDismiss();
+
+// First setup (no Wi-Fi configured): shown on the onboarding screen in place of the carousel.
+// Show() builds the Wi-Fi join QR for the setup hotspot; Hide() returns to the carousel.
+void ShowFirstSetup(const std::string& ap_ssid, const std::string& fallback_address);
+void HideFirstSetup();
+bool IsFirstSetupVisible();
+// Back on First setup: use the device offline for now (app_shell polls this).
+void RequestSkipFirstSetup();
+bool ConsumePendingSkipFirstSetup();
+// Refresh slide 5's server state (no server / Gemini only / global / local).
+void SetServerInfo(const OnboardingPageCoordinator::ServerInfo& info);
 bool ConsumePendingDismiss();
 
 // Manual (re)launch from Settings, deferred the same way. Unlike first-run onboarding this does NOT

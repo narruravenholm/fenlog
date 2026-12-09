@@ -1,6 +1,8 @@
 #ifndef ONBOARDING_PAGE_COORDINATOR_H_
 #define ONBOARDING_PAGE_COORDINATOR_H_
 
+#include <string>
+
 #include "epaper_ui/onboarding_page.h"
 #include "page_navigation/navigation_model.h"
 #include "page_navigation/roving_focus.h"
@@ -10,7 +12,20 @@
 // the slide, Close dismisses (handled by the runtime/app_shell).
 class OnboardingPageCoordinator {
 public:
+    // What slide 5 ("Your server") reports. Filled by the runtime from the server/Gemini settings.
+    enum class ServerMode : uint8_t { kNone, kGlobal, kLocal };
+    struct ServerInfo {
+        ServerMode mode = ServerMode::kNone;
+        std::string address = {};  // local server address, shown for kLocal
+        bool gemini_key = false;   // a Gemini key is set (the no-server fallback)
+    };
+
     OnboardingPageCoordinator();
+
+    void SetServerInfo(const ServerInfo& info) { server_info_ = info; }
+    // First setup replaces the carousel while nothing is configured (no Wi-Fi yet).
+    void SetFirstSetup(const epaper_ui::FirstSetupState& setup) { first_setup_ = setup; }
+    bool first_setup_visible() const { return first_setup_.visible; }
 
     // (Re)enter the page: first slide, focus the Close button.
     void PrepareForShow();
@@ -50,6 +65,9 @@ private:
         page_navigation::BuildOnboardingPageNavigationModel();
     page_navigation::RovingFocus focus_{navigation_model_.item_count, 0};
     int active_index_ = 0;
+    ServerInfo server_info_ = {};
+    epaper_ui::FirstSetupState first_setup_ = {};
+    epaper_ui::QrCodeState server_site_qr_ = {};
 };
 
 #endif  // ONBOARDING_PAGE_COORDINATOR_H_

@@ -7,6 +7,11 @@ namespace onboarding_page_interactions {
 ActivateResult HandlePrimaryActivate(OnboardingPageCoordinator& coordinator)
 {
     ActivateResult result = {};
+    if (coordinator.first_setup_visible()) {
+        // First setup has no controls; it waits for the phone (Back skips, see page_input).
+        result.handled = true;
+        return result;
+    }
     switch (coordinator.FocusedControl()) {
         case epaper_ui::OnboardingControl::kClose:
             result.intent = ActivateIntent::kDismiss;
@@ -44,7 +49,7 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
 FocusMoveResult HandleMoveFocus(OnboardingPageCoordinator& coordinator, int delta)
 {
     FocusMoveResult result = {};
-    if (!coordinator.MoveFocus(delta)) {
+    if (coordinator.first_setup_visible() || !coordinator.MoveFocus(delta)) {
         return result;
     }
     result.handled = true;

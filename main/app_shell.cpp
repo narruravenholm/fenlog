@@ -659,6 +659,13 @@ bool s_onboarding_from_settings = false;
 esp_err_t ShowOnboardingScreen(display_service::RefreshMode refresh_mode)
 {
     SyncStatusBarState("show_onboarding_screen");
+    // Slide 5 ("Your server"): no server client yet, so the state is "No server" with the
+    // Gemini-only line when a key is set. The Network/server settings feed global/local later.
+    onboarding_page_runtime::SetServerInfo({
+        .mode = OnboardingPageCoordinator::ServerMode::kNone,
+        .address = {},
+        .gemini_key = gemini_service::HasApiKey(),
+    });
     // The carousel's own control row replaces the footer. Hide the footer's layout so its touch
     // layer stops intercepting taps in the bottom band (where the carousel controls live).
     footer_runtime::LayoutState hidden_footer = {};
@@ -685,6 +692,36 @@ void ShowOnboardingFromSettingsIfRequested()
     const esp_err_t err = ShowOnboardingScreen(display_service::RefreshMode::kPartial);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Manual onboarding launch failed: %s", esp_err_to_name(err));
+    }
+}
+
+// Nothing configured yet: no saved Wi-Fi and none built in. The device then opens its setup
+// hotspot, and the First setup screen explains how to reach the portal from a phone.
+bool NeedsFirstSetup()
+{
+    return !wifi_service::HasSavedCredentials() && CONFIG_CHRONINKLE_WIFI_STA_SSID[0] == '\0';
+}
+
+// Leave First setup (Wi-Fi connected, or Back to use the device offline): first-run users
+// continue with the onboarding carousel, everyone else goes Home.
+void LeaveFirstSetup()
+{
+    if (!onboarding_page_runtime::IsFirstSetupVisible()) {
+        return;
+    }
+    onboarding_page_runtime::HideFirstSetup();
+    const esp_err_t err = app_state_service::OnboardingViewed()
+                              ? ShowHomeScreen(display_service::RefreshMode::kFull)
+                              : ShowOnboardingScreen(display_service::RefreshMode::kFull);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(kTag, "Leaving first setup failed: %s", esp_err_to_name(err));
+    }
+}
+
+void HandleFirstSetupSkipIfRequested()
+{
+    if (onboarding_page_runtime::ConsumePendingSkipFirstSetup()) {
+        LeaveFirstSetup();
     }
 }
 
@@ -1481,6 +1518,10 @@ void HandleGeminiEvent(const gemini_service::Event& event, void*)
     if (ready && !was_ready) {
         PlayFeedback(feedback_service::FeedbackEvent::kGeminiConnected);
         (void)transcription_retry_service::RetryPending();
+        // Setup done from the phone: leave First setup.
+        if (s_startup_complete.load(std::memory_order_relaxed)) {
+            LeaveFirstSetup();
+        }
     }
 
     const esp_err_t status_bar_err =
@@ -1673,6 +1714,7 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         ShowDetailsScreenIfRequested();
         HandleDetailsBackIfRequested();
         HandleOnboardingDismissIfRequested();
+        HandleFirstSetupSkipIfRequested();
         ShowOnboardingFromSettingsIfRequested();
         ShowSettingsSubPageIfRequested();
         ShowTopicEntriesScreenIfRequested();
@@ -2252,8 +2294,16 @@ void Run()
     if (footer_err != ESP_OK && footer_err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Initial footer update failed: %s", esp_err_to_name(footer_err));
     }
-    // First-run users see the onboarding carousel; returning users go straight to the dashboard.
-    const bool show_onboarding = !app_state_service::OnboardingViewed();
+    // Nothing configured: First setup (on the onboarding screen). Otherwise first-run users see
+    // the onboarding carousel and returning users go straight to the dashboard.
+    if (NeedsFirstSetup()) {
+        const wifi_service::UiState wifi_ui = wifi_service::GetUiState();
+        onboarding_page_runtime::ShowFirstSetup(
+            wifi_ui.ap_ssid.empty() ? std::string(CONFIG_CHRONINKLE_WIFI_AP_PREFIX) : wifi_ui.ap_ssid,
+            "192.168.4.1");
+    }
+    const bool show_onboarding =
+        NeedsFirstSetup() || !app_state_service::OnboardingViewed();
     const esp_err_t initial_err =
         show_onboarding ? ShowOnboardingScreen(display_service::RefreshMode::kFull)
                         : ShowHomeScreen(display_service::RefreshMode::kFull);

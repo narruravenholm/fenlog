@@ -295,16 +295,38 @@ void DrawSplashText(uint8_t* framebuffer, int x, int y, std::string_view text, d
         role);
 }
 
+void FillSplashEllipse(uint8_t* framebuffer, int x, int y, int width, int height)
+{
+    const float rx = width / 2.0f;
+    const float ry = height / 2.0f;
+    for (int row = 0; row < height; ++row) {
+        for (int col = 0; col < width; ++col) {
+            const float dx = (col + 0.5f - rx) / rx;
+            const float dy = (row + 0.5f - ry) / ry;
+            if (dx * dx + dy * dy <= 1.0f) {
+                DrawPortraitPixel(framebuffer, x + col, y + row, true);
+            }
+        }
+    }
+}
+
+// Fenlog paw (design "Logo Fenlog", 200x200 box): one pad and four toes.
+void DrawFenlogPaw(uint8_t* framebuffer, int x, int y)
+{
+    FillSplashEllipse(framebuffer, x + 60, y + 115, 80, 60);
+    FillSplashEllipse(framebuffer, x + 45, y + 85, 30, 40);
+    FillSplashEllipse(framebuffer, x + 70, y + 60, 30, 40);
+    FillSplashEllipse(framebuffer, x + 105, y + 60, 30, 40);
+    FillSplashEllipse(framebuffer, x + 130, y + 85, 30, 40);
+}
+
 void DrawSplashScreen(uint8_t* framebuffer)
 {
-    const EmbeddedImageAsset* chroninkle_logo =
-        project_assets::GetLogo(EmbeddedLogoId::kChroninkleLogoStacked);
     const EmbeddedImageAsset* followup_logo =
         project_assets::GetLogo(EmbeddedLogoId::kFollowupLogo);
     const EmbeddedImageAsset* alxv_logo =
         project_assets::GetLogo(EmbeddedLogoId::kAlxvLabsLogo);
-    if (framebuffer == nullptr || chroninkle_logo == nullptr || followup_logo == nullptr ||
-        alxv_logo == nullptr) {
+    if (framebuffer == nullptr || followup_logo == nullptr || alxv_logo == nullptr) {
         return;
     }
 
@@ -322,10 +344,15 @@ void DrawSplashScreen(uint8_t* framebuffer)
     const int label_y = followup_y - kSplashAttributionGap - label_height;
     const int label_x = (kPortraitWidth - label_width) / 2;
 
-    // The Chroninkle mark gets the rest of the screen, centered above the attribution block.
-    const int hero_y = (label_y - static_cast<int>(chroninkle_logo->height)) / 2;
-    const int hero_x = (kPortraitWidth - static_cast<int>(chroninkle_logo->width)) / 2;
-    DrawPortraitMonoAsset(framebuffer, hero_x, hero_y, chroninkle_logo);
+    // Fenlog paw + wordmark (design S01: paw box at y 192, wordmark below it).
+    constexpr int kPawSize = 200;
+    constexpr int kPawTop = 192;
+    DrawFenlogPaw(framebuffer, (kPortraitWidth - kPawSize) / 2, kPawTop);
+    constexpr std::string_view kWordmark = "Fenlog";
+    const int wordmark_width = epaper_ui::MeasureText(design::TypographyRole::kWordmark, kWordmark);
+    DrawSplashText(framebuffer, (kPortraitWidth - wordmark_width) / 2,
+                   kPawTop + kPawSize + design::spacing::k16, kWordmark,
+                   design::TypographyRole::kWordmark);
 
     DrawSplashText(framebuffer, label_x, label_y, kAttributionLabel, design::TypographyRole::kLabelSmall);
     DrawPortraitMonoAsset(framebuffer, followup_x, followup_y, followup_logo);
