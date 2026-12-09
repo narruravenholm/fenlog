@@ -866,6 +866,7 @@ std::vector<overlay_runtime::StickyNoteItem> BuildFollowUpStickyItems()
         const bool has_transcription = entry.metadata.has_transcript && !transcript.empty();
 
         overlay_runtime::StickyNoteItem item = {};
+        item.recording_id = entry.recording_id;
         // Recorded date on top (plain text); the tag sits in the header row, after the pin icon.
         item.date_text = timeline_format::FormatDateLabel(entry.metadata.created_local_date);
         item.header.icon_asset = project_assets::GetIcon(
@@ -882,19 +883,11 @@ std::vector<overlay_runtime::StickyNoteItem> BuildFollowUpStickyItems()
     return items;
 }
 
-// Footer "Sticky" action: show the follow-up notes in the sticky overlay, or a nudge toast when
-// there are none yet.
+// Follow up (Home row and footer Sticky): one sticky card per follow-up; with none, the
+// "All caught up" card.
 void ShowFollowUpStickyNotes()
 {
     const std::vector<overlay_runtime::StickyNoteItem> items = BuildFollowUpStickyItems();
-    if (items.empty()) {
-        epaper_ui::ToastState toast = {};
-        toast.visible = true;
-        toast.body_text = "Follow up on a thought to view";
-        toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kPin);
-        (void)overlay_runtime::ShowToastForDuration(toast, 2000);
-        return;
-    }
     const esp_err_t err = overlay_runtime::ShowStickyNotes(items);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Show sticky notes failed: %s", esp_err_to_name(err));
@@ -982,10 +975,8 @@ bool HandleDashboardMenuItem(int menu_index, void*)
         return true;
     }
     if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kFollowUp)) {
-        const esp_err_t err = ShowFollowUpScreen(display_service::RefreshMode::kPartial);
-        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-            ESP_LOGW(kTag, "Show follow-up screen failed: %s", esp_err_to_name(err));
-        }
+        // Design "Follow up": sticky cards over Home, not a timeline page.
+        ShowFollowUpStickyNotes();
         return true;
     }
     return false;
@@ -1875,6 +1866,10 @@ void InitOverlayRuntime()
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "Overlay runtime init failed: %s", esp_err_to_name(err));
     }
+    // Delete on a follow-up sticky unpins it (the recording itself stays in Notes/Todos).
+    overlay_runtime::SetStickyDeleteHandler([](const std::string& recording_id) {
+        (void)recording_archive_service::MarkRecordingFollowUp(recording_id, false, false);
+    });
 }
 
 void InitStorageService()

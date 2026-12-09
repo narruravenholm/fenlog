@@ -19,6 +19,7 @@ namespace overlay_runtime {
 
 // One sticky in the full-page sticky-note overlay. Content mirrors the timeline row.
 struct StickyNoteItem {
+    std::string recording_id;
     std::string date_text;
     epaper_ui::ListItemHeaderState header;
     std::string body_text;
@@ -72,7 +73,12 @@ esp_err_t ClearToast();
 
 // Full-page sticky-note overlay: shows `items` starting at the first, cycling with wrap-around via
 // prev/next and dismissing via Close. A no-op (returns ESP_ERR_INVALID_ARG) when `items` is empty.
+// An empty list shows the "All caught up" card (Close only).
 esp_err_t ShowStickyNotes(const std::vector<StickyNoteItem>& items);
+// Delete on a sticky removes it from the overlay and calls this (outside the overlay lock) with
+// its recording id; the app clears the follow-up flag.
+using StickyDeleteHandler = void (*)(const std::string& recording_id);
+void SetStickyDeleteHandler(StickyDeleteHandler handler);
 esp_err_t DismissStickyNotes();
 
 }  // namespace overlay_runtime

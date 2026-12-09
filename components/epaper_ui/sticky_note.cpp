@@ -16,11 +16,13 @@ namespace {
 // Footer controls in draw / focus order: Close, Prev (chevron-left), Next (chevron-right).
 const std::array<const EmbeddedImageAsset*, kStickyNoteControlCount> kControlIcons = {
     &epaper_icons::kClose,
+    &epaper_icons::kDelete,
     &epaper_icons::kChevronLeft,
     &epaper_icons::kChevronRight,
 };
 constexpr std::array<StickyNoteControl, kStickyNoteControlCount> kControlSelections = {
     StickyNoteControl::kClose,
+    StickyNoteControl::kDelete,
     StickyNoteControl::kPrev,
     StickyNoteControl::kNext,
 };
@@ -73,11 +75,12 @@ Layout ComputeLayout(int portrait_width, int portrait_height, const StickyNoteSt
     const int button = FooterButtonSize(style);
     const int gap = ClampPositive(style.footer_button_gap);
     const int button_y = layout.footer_y + CenterOffset(footer_height, button);
-    layout.controls[0] = {inner.x, button_y, button, button};  // Close (left corner)
+    layout.controls[0] = {inner.x, button_y, button, button};                 // Close
+    layout.controls[1] = {inner.x + button + gap, button_y, button, button};  // Delete
     const int right_group_width = (2 * button) + gap;
     const int right_group_x = inner.right() - right_group_width;
-    layout.controls[1] = {right_group_x, button_y, button, button};                 // Prev
-    layout.controls[2] = {right_group_x + button + gap, button_y, button, button};  // Next
+    layout.controls[2] = {right_group_x, button_y, button, button};                 // Prev
+    layout.controls[3] = {right_group_x + button + gap, button_y, button, button};  // Next
     return layout;
 }
 
@@ -85,7 +88,7 @@ std::string CounterText(const StickyNoteState& state)
 {
     const int total = std::max(0, state.sticky_count);
     const int current = total > 0 ? std::clamp(state.active_index, 0, total - 1) + 1 : 0;
-    return std::to_string(current) + "/" + std::to_string(total) + " follow ups";
+    return std::to_string(current) + " / " + std::to_string(total);
 }
 
 // The transcript scroll-container region: below the top row (date + follow-up counter) and header,
@@ -153,7 +156,7 @@ StickyNoteControlRects StickyNoteControlBounds(int portrait_width,
                                                const StickyNoteStyle& style)
 {
     const Layout layout = ComputeLayout(portrait_width, portrait_height, style);
-    return {layout.controls[0], layout.controls[1], layout.controls[2]};
+    return {layout.controls[0], layout.controls[1], layout.controls[2], layout.controls[3]};
 }
 
 bool HitTestStickyNoteControl(int portrait_width,
@@ -238,8 +241,39 @@ void DrawStickyNote(uint8_t* framebuffer,
 
     ListItemHeaderStyle header_style = style.header;
     header_style.width = content.width;
-    DrawListItemHeader(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                       content.x, cursor_y, state.header, header_style);
+    if (state.sticky_count > 0) {
+        DrawListItemHeader(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                           content.x, cursor_y, state.header, header_style);
+    }
+
+    // Empty (design "Follow up - empty"): "All caught up" card, only Close is shown.
+    if (state.sticky_count <= 0) {
+        const UiRect body = BodyRegion(layout, style);
+        const int icon_x = body.x + CenterOffset(body.width, 36);
+        const int icon_y = body.y + 60;
+        DrawPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                              icon_x, icon_y, &epaper_icons::kStar, design::color::kBlack);
+        const char* title = "All caught up";
+        const char* sub = "No follow-ups pinned";
+        constexpr auto kTitleRole = design::TypographyRole::kLabelLargeBlack;
+        constexpr auto kSubRole = design::TypographyRole::kLabelSmall;
+        const int title_y = icon_y + 56;
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                           body.x + CenterOffset(body.width, MeasureText(kTitleRole, title)),
+                           title_y, title, kTitleRole, design::color::kBlack);
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                           body.x + CenterOffset(body.width, MeasureText(kSubRole, sub)),
+                           title_y + LineHeight(kTitleRole) + 8, sub, kSubRole,
+                           design::color::kGrayDark);
+        const ButtonIconState close_state = {
+            .asset = kControlIcons[0],
+            .selected = state.selected_control == StickyNoteControl::kClose,
+        };
+        DrawButtonIcon(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                       layout.controls[0].x, layout.controls[0].y, close_state,
+                       style.footer_button);
+        return;
+    }
 
     // Transcript in a (borderless) scroll container -- scrolls when it overflows.
     const UiRect body = BodyRegion(layout, style);
@@ -248,7 +282,7 @@ void DrawStickyNote(uint8_t* framebuffer,
                             body.x, body.y, BodyScrollState(state), BodyScrollStyle(body, style));
     }
 
-    // Footer controls: Close (bottom-left), Prev + Next (bottom-right).
+    // Footer controls: Close + Delete (bottom-left), Prev + Next (bottom-right).
     for (int index = 0; index < kStickyNoteControlCount; ++index) {
         const UiRect& bounds = layout.controls[index];
         const ButtonIconState button_state = {
