@@ -23,7 +23,6 @@
 #include "recording_service.h"
 #include "status_bar_runtime.h"
 #include "waveshare_board_config.h"
-#include "playback_service.h"
 #include "storage_service.h"
 #include "timezone_service.h"
 #include "wifi_service.h"
@@ -145,13 +144,6 @@ device_sleep_service::BlockerReason GetAutoSleepBlocker(void*)
         if (recording_state.armed || recording_state.recording) {
             return device_sleep_service::BlockerReason::kRecordingActive;
         }
-    }
-
-    // Clip playback runs with no user input for up to the clip's length -- both the
-    // review-after-recording replay and the Details page's play action. Neither touches
-    // recording state, so without this the sleep timer would keep counting through it.
-    if (playback_service::IsPlaying()) {
-        return device_sleep_service::BlockerReason::kAudioPlayback;
     }
 
     if (storage_service::IsWriteBusy()) {
@@ -385,8 +377,8 @@ esp_err_t EnterLightSleep()
 
     // GetAutoSleepBlocker() was last checked before this function was even called, and
     // WaitForPowerButtonReleased() above alone can poll for up to 5s -- long enough for
-    // something like playback to start in the meantime. Re-check right before the point of
-    // no return so entering light sleep mid-playback (killing Wi-Fi, suspending buttons)
+    // a recording or storage write to start in the meantime. Re-check right before the point of
+    // no return so entering light sleep mid-activity (killing Wi-Fi, suspending buttons)
     // can't happen; AbortLightSleepEntry() already unwinds the Wi-Fi stop and display
     // transition just performed above via RestoreAfterLightSleep().
     const device_sleep_service::BlockerReason blocker_now = GetAutoSleepBlocker(nullptr);

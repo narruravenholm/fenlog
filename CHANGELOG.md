@@ -8,12 +8,21 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Removed
+
+- On-device playback of recordings. After a recording, the tag menu opens
+  right after the stop cue instead of replaying the take first. The
+  "Play recording" option is gone from the Notes, Todos and Follow-up menus,
+  and Details no longer has a Play button.
+
 ### Changed
 
 - The screen flashes far less: opening a page, going back Home, unlocking and
   picking the device up now redraw with a quiet partial refresh. The periodic
   clean-up flash waits for 15 s of idle or runs right before the display
   sleeps, instead of firing half a second after normal page changes.
+- Recordings without a transcript now show "Transcribing..." with a refresh
+  icon instead of "Audio only" (lists, Follow-up, lock screen and Details).
 
 ## [1.0.0] - 2026-09-24
 

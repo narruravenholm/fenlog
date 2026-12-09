@@ -12,7 +12,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gemini_service.h"
-#include "playback_service.h"
 #include "storage_service.h"
 #include "system_sound_service.h"
 #include "topic_service.h"
@@ -26,7 +25,6 @@ constexpr const char* kArmedStatus = "Keep holding to record";
 constexpr const char* kRecordingStatus = "Recording";
 constexpr const char* kStartCueStatus = "Starting recording";
 constexpr const char* kStopCueStatus = "Finishing recording";
-constexpr const char* kPlayingBackStatus = "Playing back";
 constexpr const char* kChooseTagStatus = "Choose recording type";
 constexpr const char* kSavingStatus = "Saving recording";
 constexpr const char* kTranscribingStatus = "Transcribing recording";
@@ -65,7 +63,6 @@ std::string s_pending_recording_id = {};
 // result that arrives after the session has moved on (cancel, failure, a new recording)
 // no longer matches and is dropped instead of driving a stale transition.
 uint32_t s_cue_token = 0;
-std::atomic<bool> s_playback_worker_active{false};
 // Live Wi-Fi connectivity, pushed in from app_shell (mirrors gemini_service/timezone_service's
 // SetNetworkState/SetNetworkConnected hooks). gemini_service's `ready` flag alone reflects
 // "configured and has authenticated at some point" -- it does not reset on a later
@@ -251,35 +248,13 @@ void NotifyLocked()
     handler(event, context);
 }
 
-// Playback blocks for the length of the clip, so it cannot run on the sound-cue callback
-// task. This mirrors the details page's short-lived worker: the shared_ptr keeps the PSRAM
-// clip alive for the duration even though nothing else references it yet.
-constexpr uint32_t kPlaybackWorkerStackWords = 4096;
-
-void AdvanceToTagSelection(const char* reason);
-
-void PlaybackWorker(void* arg)
-{
-    std::unique_ptr<recording_service::RecordedClipPtr> clip(
-        static_cast<recording_service::RecordedClipPtr*>(arg));
-    if (clip != nullptr && *clip != nullptr) {
-        const esp_err_t err = playback_service::PlayClip(*clip);
-        if (err != ESP_OK) {
-            ESP_LOGW(kTag, "Clip playback failed: %s", esp_err_to_name(err));
-        }
-    }
-    s_playback_worker_active.store(false, std::memory_order_release);
-    AdvanceToTagSelection("playback finished");
-    vTaskDelete(nullptr);
-}
-
-// Every route out of the stop cue lands here: playback done, playback refused to start, or
-// the stop cue itself failed. The clip is still unsaved, so the tag menu's Discard option
+// Every route out of the stop cue lands here, whether the cue completed or failed. There is
+// no on-device playback of the take. The clip is still unsaved, so the tag menu's Discard option
 // is what throws away a bad take.
 void AdvanceToTagSelection(const char* reason)
 {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (s_snapshot.phase != Phase::kStopCue && s_snapshot.phase != Phase::kPlayingBack) {
+    if (s_snapshot.phase != Phase::kStopCue) {
         return;
     }
     ESP_LOGI(kTag, "Advancing to tag selection (%s)", reason);
@@ -290,62 +265,18 @@ void AdvanceToTagSelection(const char* reason)
     NotifyLocked();
 }
 
-// Replays the take the user just recorded. Returns false when playback could not be
-// started, so the caller can fall through to tag selection rather than stranding the
-// session in kStopCue.
-bool StartClipPlayback(const recording_service::RecordedClipPtr& clip)
-{
-    if (clip == nullptr || clip->empty()) {
-        return false;
-    }
-    bool expected = false;
-    if (!s_playback_worker_active.compare_exchange_strong(expected, true)) {
-        return false;
-    }
-
-    // Publish kPlayingBack before the worker can exist. The worker advances to tag
-    // selection the moment it finishes, and a very short clip would otherwise beat this
-    // update -- leaving the phase stuck on kPlayingBack after the menu had already opened.
-    {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        s_snapshot.phase = Phase::kPlayingBack;
-        s_snapshot.last_status_message = kPlayingBackStatus;
-        NotifyLocked();
-    }
-
-    auto* clip_copy = new recording_service::RecordedClipPtr(clip);
-    if (xTaskCreate(&PlaybackWorker, "clip_playback", kPlaybackWorkerStackWords, clip_copy,
-                    chroninkle_task_config::kPriorityStorage, nullptr) != pdPASS) {
-        delete clip_copy;
-        s_playback_worker_active.store(false, std::memory_order_release);
-        ESP_LOGW(kTag, "Failed to start clip playback worker");
-        // Phase is kPlayingBack here, which AdvanceToTagSelection accepts, so the caller's
-        // fallback still lands correctly.
-        return false;
-    }
-    return true;
-}
-
-// Fires once the stop cue has finished (or failed). Playing the clip under the cue would
-// overlap two streams on the same codec output, so the replay waits for it.
+// Fires once the stop cue has finished (or failed); the tag menu follows right away.
 void HandleStopCueResult(uint32_t token, SoundCuePlaybackResult result)
 {
-    recording_service::RecordedClipPtr clip = nullptr;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         if (token != s_cue_token || s_snapshot.phase != Phase::kStopCue) {
             return;
         }
     }
-    if (result != SoundCuePlaybackResult::kCompleted) {
-        AdvanceToTagSelection("stop cue did not complete");
-        return;
-    }
-
-    clip = recording_service::GetRecordedClip();
-    if (!StartClipPlayback(clip)) {
-        AdvanceToTagSelection("playback unavailable");
-    }
+    AdvanceToTagSelection(result == SoundCuePlaybackResult::kCompleted
+                              ? "stop cue finished"
+                              : "stop cue did not complete");
 }
 
 void HandleStartCueResult(uint32_t token, SoundCuePlaybackResult)
@@ -543,9 +474,8 @@ bool HandlePowerPressDown(const Context& context)
 
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        // No new take while the previous one is still being cued, replayed, or resolved.
+        // No new take while the previous one is still being cued or resolved.
         if (s_snapshot.phase == Phase::kStartCue || s_snapshot.phase == Phase::kStopCue ||
-            s_snapshot.phase == Phase::kPlayingBack ||
             s_snapshot.phase == Phase::kAwaitingTagSelection ||
             s_snapshot.phase == Phase::kTranscribing) {
             return false;
@@ -873,7 +803,7 @@ void HandleRecordingEvent(const recording_service::Event& event)
             }
         } else if (event.state == recording_service::State::kClipReady) {
             if (should_show_tag_selection) {
-                // Stop cue first, then playback, then the tag menu. HandleStopCueResult
+                // Stop cue first, then the tag menu. HandleStopCueResult
                 // drives the rest; queue_stop_cue defers the PlayCue call until the lock
                 // is released so the callback cannot deadlock on a fast cue.
                 cue_token = ++s_cue_token;
@@ -1009,8 +939,6 @@ const char* PhaseName(Phase phase)
             return "recording";
         case Phase::kStopCue:
             return "stop_cue";
-        case Phase::kPlayingBack:
-            return "playing_back";
         case Phase::kAwaitingTagSelection:
             return "awaiting_tag_selection";
         case Phase::kSaving:

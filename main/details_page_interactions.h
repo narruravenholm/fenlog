@@ -17,7 +17,6 @@ enum class ActivateIntent : uint8_t {
     kShowTime,
     kShowPreviousPage,
     kTranscribe,
-    kPlayRecording,
     kEditTopics,
 };
 
@@ -37,7 +36,6 @@ struct ActivateCallbacks {
     std::function<void()> show_time;
     std::function<void()> show_previous_page;
     std::function<void()> transcribe;
-    std::function<void()> play;
     std::function<void()> edit_topics;
 };
 
