@@ -50,9 +50,17 @@ enum class BlockedReason : uint8_t {
     kTranscriptionInFlight,
 };
 
+// Where a take was started: decides where it is filed (see AdvanceToTagSelection).
+//  kAsk     Home / Lock screen: the "Save to" popup asks.
+//  kNote/kTask/kShopping  inside that list: saved there; the AI moves it only when the
+//           transcript clearly belongs elsewhere.
+//  kAuto    any other screen: the AI decides.
+enum class Origin : uint8_t { kAuto, kAsk, kNote, kTask, kShopping };
+
 struct Context {
     bool lock_screen_active = false;
     bool overlay_visible = false;
+    Origin origin = Origin::kAuto;
 };
 
 struct Snapshot {
@@ -113,8 +121,9 @@ bool HandlePowerPressDown(const Context& context);
 bool HandlePowerLongPressStart(const Context& context);
 bool HandlePowerPressUp(const Context& context);
 bool SubmitTagSelection(int selected_index);
-// "+ Add by voice" on the tag list: the next take skips the tag menu and becomes a topic.
+// "+ Add by voice" on the tag list: the next take (started within a minute) becomes a topic.
 void ArmTopicCapture();
+void DisarmTopicCapture();
 // True once after ArmTopicCapture (cleared by the call). Index of the Topic tag option, for
 // SubmitTagSelection.
 bool ConsumeTopicCaptureArmed();

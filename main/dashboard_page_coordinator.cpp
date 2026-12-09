@@ -190,6 +190,9 @@ epaper_ui::DashboardPageState DashboardPageCoordinator::BuildState() const
     state.menu.follow_up_badge_text = std::to_string(archive_.follow_up_recording_count);
     state.menu.notes_badge_text = std::to_string(archive_.notes_recording_count);
     state.menu.todos_badge_text = std::to_string(open_todos);
+    state.menu.todos_alarm = archive_.open_alarm_todo_count > 0;
+    state.menu.shows_shopping_badge = archive_.open_shopping_count > 0;
+    state.menu.shopping_badge_text = std::to_string(archive_.open_shopping_count);
     state.due_banner = due_banner_;
     return state;
 }

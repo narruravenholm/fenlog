@@ -15,8 +15,8 @@ constexpr int kDueCardHeight = 80;
 constexpr int kDueCardGap = design::spacing::k16;
 constexpr int kDueCardPadding = design::spacing::k16;
 constexpr int kDueIconSize = 36;
-constexpr auto kDueTitleRole = design::TypographyRole::kLabelMediumBold;
-constexpr auto kDueDetailRole = design::TypographyRole::kLabelSmall;
+constexpr auto kDueTitleRole = design::TypographyRole::kLabelSmallBold;
+constexpr auto kDueDetailRole = design::TypographyRole::kText16;
 constexpr int kTimelineFooterGap = design::spacing::k16;
 constexpr auto kHeadingRole = design::TypographyRole::kHeadingH1;
 
@@ -45,13 +45,16 @@ Layout BuildLayout(int portrait_width, int portrait_height, const TodosPageState
     Layout layout = {};
     layout.heading = {kMargin, content_top, page_width, LineHeight(kHeadingRole)};
 
-    int timeline_top = layout.heading.bottom() + kHeadingTimelineGap;
+    // Design S24: due card / first day chip at y 116, content cut at 712.
+    int timeline_top = StatusBarHeight() + 72;
     if (state.due_card.visible) {
         layout.due_card = {kMargin, timeline_top, page_width, kDueCardHeight};
         timeline_top = layout.due_card.bottom() + kDueCardGap;
     }
-    const int footer_top = FooterTop(portrait_height);
-    const int timeline_height = std::max(0, footer_top - kTimelineFooterGap - timeline_top);
+    (void)kTimelineFooterGap;
+    (void)kHeadingTimelineGap;
+    (void)portrait_height;
+    const int timeline_height = std::max(0, design::layout::kContentCutY - timeline_top);
     layout.timeline = {kMargin, timeline_top, page_width, timeline_height};
     return layout;
 }
@@ -131,21 +134,20 @@ void DrawTodosPage(uint8_t* framebuffer,
                                       {card.x + 4, card.y + 4, card.width - 8, card.height - 8},
                                       design::spacing::k4, 2, design::color::kWhite);
         }
-        const int icon_x = card.x + kDueCardPadding;
-        const int icon_y = card.y + (card.height - kDueIconSize) / 2;
-        DrawPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                              icon_x, icon_y, drawn_icons::Get(DrawnIconId::kBell),
-                              design::color::kWhite);
-        const int text_x = icon_x + kDueIconSize + kDueCardPadding;
+        // Design S24: bell 34 at (+14, +22), title 22/700 at (+64, +12), detail 16/600 at +44.
+        (void)kDueIconSize;
+        DrawScaledPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width,
+                                    portrait_height, {card.x + 14, card.y + 22, 34, 34},
+                                    drawn_icons::Get(DrawnIconId::kBell), design::color::kWhite);
+        const int text_x = card.x + 64;
         const int text_width = std::max(0, card.right() - kDueCardPadding - text_x);
-        const int text_block = LineHeight(kDueTitleRole) + LineHeight(kDueDetailRole);
-        const int text_y = card.y + (card.height - text_block) / 2;
+        const int text_y = card.y + 12;
         DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                            text_x, text_y,
                            FitLabelText(kDueTitleRole, state.due_card.title_text, text_width),
                            kDueTitleRole, design::color::kWhite);
         DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                           text_x, text_y + LineHeight(kDueTitleRole),
+                           text_x, card.y + 44,
                            FitLabelText(kDueDetailRole, state.due_card.detail_text, text_width),
                            kDueDetailRole, design::color::kWhite);
     }

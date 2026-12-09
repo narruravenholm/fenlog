@@ -25,6 +25,8 @@ ActivateResult HandlePrimaryActivate(const SettingsPageCoordinator& coordinator)
         result.intent = ActivateIntent::kShowTopics;
     } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuSounds)) {
         result.intent = ActivateIntent::kToggleSounds;
+    } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuSync)) {
+        result.intent = ActivateIntent::kSyncNow;
     } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuFeatures)) {
         result.intent = ActivateIntent::kShowFeatures;
     } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuAbout)) {
@@ -86,6 +88,11 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
         case ActivateIntent::kShowFeatures:
             if (callbacks.show_features) {
                 callbacks.show_features();
+            }
+            break;
+        case ActivateIntent::kSyncNow:
+            if (callbacks.sync_now) {
+                callbacks.sync_now();
             }
             break;
         case ActivateIntent::kShowOnboarding:

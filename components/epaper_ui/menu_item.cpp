@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "drawn_icons.h"
 #include "render_utils.h"
 
 namespace epaper_ui {
@@ -56,9 +57,17 @@ void DrawMenuItem(uint8_t* framebuffer,
             badge.inverse = true;  // white pill so it reads on the inverted row
         }
         const UiRect badge_bounds = BadgeBounds(0, 0, badge, style.badge);
-        DrawBadge(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                  bounds.right() - ClampPositive(style.horizontal_padding) - badge_bounds.width,
+        const int badge_x =
+            bounds.right() - ClampPositive(style.horizontal_padding) - badge_bounds.width;
+        DrawBadge(framebuffer, raw_width, raw_height, portrait_width, portrait_height, badge_x,
                   bounds.y + CenterOffset(bounds.height, badge_bounds.height), badge, style.badge);
+        if (state.shows_bell) {
+            DrawScaledPortraitMonoAsset(
+                framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                {badge_x - 44, bounds.y + CenterOffset(bounds.height, 30), 30, 30},
+                drawn_icons::Get(DrawnIconId::kBell),
+                state.selected ? style.selected_text_color : style.text_color);
+        }
     }
 
     if (!state.label_text.empty()) {

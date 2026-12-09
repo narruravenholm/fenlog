@@ -37,9 +37,12 @@ Layout BuildLayout(int portrait_width, int portrait_height)
     Layout layout = {};
     layout.heading = {kMargin, content_top, page_width, LineHeight(kHeadingRole)};
 
-    const int timeline_top = layout.heading.bottom() + kHeadingTimelineGap;
-    const int footer_top = FooterTop(portrait_height);
-    const int timeline_height = std::max(0, footer_top - kTimelineFooterGap - timeline_top);
+    // Design S20/S95: first day chip / section at y 124, content cut at 712.
+    (void)kHeadingTimelineGap;
+    (void)kTimelineFooterGap;
+    (void)portrait_height;
+    const int timeline_top = StatusBarHeight() + 80;
+    const int timeline_height = std::max(0, design::layout::kContentCutY - timeline_top);
     layout.timeline = {kMargin, timeline_top, page_width, timeline_height};
     return layout;
 }

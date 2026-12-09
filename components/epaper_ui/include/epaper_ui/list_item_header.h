@@ -21,6 +21,8 @@ struct ListItemHeaderState {
     std::string time_text = {};
     std::string minute_seconds_text = {};
     std::string tag_text = {};
+    // The tag is an AI suggestion not yet kept (dashed chip + sparkles + "new tag").
+    bool tag_suggested = false;
     bool selected = false;
 
     bool operator==(const ListItemHeaderState& other) const = default;

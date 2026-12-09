@@ -173,42 +173,7 @@ bool ScreenActiveForRefresh(display_service::ScreenId screen)
 
 footer_runtime::LayoutState FooterLayoutForScreen(display_service::ScreenId screen)
 {
-    footer_runtime::LayoutState layout = {};
-    layout.visible = true;
-    // Context-dependent, not a fixed set: on Home there's no point showing a "go Home" icon, so
-    // it shows everything else instead; everywhere else, Settings/Sticky aren't needed mid-task
-    // and just get in the way of the one icon that matters -- the way back to Home. Mic
-    // (press-and-hold-to-record) stays visible everywhere either way, since it's the core action
-    // and was never part of this visibility split. Each page's NavigationModel mirrors this same
-    // split (see AddFooterItems in components/page_navigation/navigation_model.cpp) so roving
-    // focus can't land on an icon the user can't see.
-    //
-    // WiFi and Time no longer have footer icons of their own -- they're reached from the
-    // Settings hub instead, so show_wifi/show_time are permanently false now. Each page's own
-    // NavigationModel (AddFooterItems) no longer places a kFooterWifi/kFooterTime item either,
-    // so those two roles are unreachable app-wide; left defined rather than removed outright to
-    // avoid a wide mechanical sweep of every page runtime's footer-index mapping for no behavior
-    // change.
-    const bool is_home = screen == display_service::ScreenId::kHome;
-    layout.show_settings = is_home;
-    layout.show_wifi = false;
-    layout.show_time = false;
-    layout.show_sticky = is_home;
-    layout.show_home = !is_home;
-    layout.show_mic = true;
-    // Todos adds Archive + Info next to Home (design: "Home · Archive · Info").
-    const bool is_todos = screen == display_service::ScreenId::kTodos;
-    layout.show_archive = is_todos;
-    layout.show_info = is_todos;
-    layout.archive_active = is_todos && todos_page_runtime::IsArchiveView();
-    // Notes adds Tag + Info next to Home (design: "Home - Tag - Info").
-    const bool is_notes = screen == display_service::ScreenId::kNotes;
-    layout.show_tag = is_notes;
-    // Shopping: Home, Tag (Shopping topics), Info.
-    const bool is_shopping = screen == display_service::ScreenId::kShopping;
-    layout.show_tag = is_notes || is_shopping;
-    layout.show_info = is_todos || is_notes || is_shopping;
-    return layout;
+    return footer_runtime::LayoutForScreen(screen, todos_page_runtime::IsArchiveView());
 }
 
 esp_err_t SyncSettingsStoragePageState(bool request_refresh_if_active)
@@ -1155,6 +1120,29 @@ recording_session_service::Context BuildRecordingSessionContext()
     context.overlay_visible =
         overlay_runtime::IsShutdownModalVisible() || overlay_runtime::IsStorageModalVisible() ||
         overlay_runtime::IsSelectModalVisible() || overlay_runtime::IsKeyboardVisible();
+    // Where the take goes: Home / Lock ask, a list keeps it, anywhere else the AI decides.
+    using Origin = recording_session_service::Origin;
+    if (context.lock_screen_active) {
+        context.origin = Origin::kAsk;
+    } else {
+        switch (display_service::GetCurrentScreen()) {
+            case display_service::ScreenId::kHome:
+                context.origin = Origin::kAsk;
+                break;
+            case display_service::ScreenId::kNotes:
+                context.origin = Origin::kNote;
+                break;
+            case display_service::ScreenId::kTodos:
+                context.origin = Origin::kTask;
+                break;
+            case display_service::ScreenId::kShopping:
+                context.origin = Origin::kShopping;
+                break;
+            default:
+                context.origin = Origin::kAuto;
+                break;
+        }
+    }
     return context;
 }
 
@@ -1162,9 +1150,13 @@ epaper_ui::SelectModalState BuildRecordingTagSelectModalState()
 {
     epaper_ui::SelectModalState state = {};
     state.visible = true;
-    state.title_text = "Save recording as";
+    state.title_text = "Save to";
     state.selected_index = 0;
+    // Note / Todo / Shopping / Discard -- Topic is only reached via "+ Add by voice".
     for (const auto& option : recording_session_service::TagOptions()) {
+        if (option.is_topic) {
+            continue;
+        }
         state.items.push_back({
             .label_text = std::string(option.label_text),
         });
@@ -1677,12 +1669,14 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
             !details_page_runtime::HandleTopicsSelectionSubmit(
                 overlay_result.select_modal_checked_items) &&
             !settings_page_runtime::HandleFeaturesSubmit(
-                overlay_result.select_modal_checked_items)) {
+                overlay_result.select_modal_checked_items,
+                overlay_result.select_modal_selected_index)) {
             (void)recording_session_service::SubmitTagSelection(
                 overlay_result.select_modal_selected_index);
         }
         ShowDetailsScreenIfRequested();
         ShowBookReaderScreenIfRequested();
+        ShowSettingsSubPageIfRequested();
     }
     if (overlay_result.request_delete_topic) {
         (void)settings_topics_page_runtime::DeleteConfirmedTopic();

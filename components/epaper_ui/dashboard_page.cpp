@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 
+#include "drawn_icons.h"
 #include "epaper_ui/menu_container.h"
 #include "project_assets.h"
 #include "render_utils.h"
@@ -172,20 +173,18 @@ void DrawDueBanner(uint8_t* fb, int rw, int rh, int pw, int ph, const DashboardD
                      design::color::kGrayLight);
     FillPortraitRect(fb, rw, rh, pw, ph, {kMargin, kBannerY, width, kBannerHeight},
                      design::color::kBlack);
-    const EmbeddedImageAsset* bell = project_assets::GetIcon(EmbeddedIconId::kTime);
-    if (bell != nullptr) {
-        DrawPortraitMonoAsset(fb, rw, rh, pw, ph, kMargin + 14, kBannerY + 14, bell,
-                              design::color::kWhite);
-    }
+    DrawPortraitMonoAsset(fb, rw, rh, pw, ph, kMargin + 14, kBannerY + 14,
+                          drawn_icons::Get(DrawnIconId::kBell), design::color::kWhite);
     constexpr int kTextX = kMargin + 60;
     const int text_width = width - 60 - 12;
+    // Design S91: meta 16/600 at +6, title 21/700 at +27.
     DrawTypographyText(fb, rw, rh, pw, ph, kTextX, kBannerY + 6,
-                       FitLabelText(design::TypographyRole::kLabelSmall, banner.meta_text, text_width),
-                       design::TypographyRole::kLabelSmall, design::color::kWhite);
-    DrawTypographyText(fb, rw, rh, pw, ph, kTextX, kBannerY + 32,
-                       FitLabelText(design::TypographyRole::kLabelSmallBlack, banner.title_text,
+                       FitLabelText(design::TypographyRole::kText16, banner.meta_text, text_width),
+                       design::TypographyRole::kText16, design::color::kWhite);
+    DrawTypographyText(fb, rw, rh, pw, ph, kTextX, kBannerY + 27,
+                       FitLabelText(design::TypographyRole::kText21Bold, banner.title_text,
                                     text_width),
-                       design::TypographyRole::kLabelSmallBlack, design::color::kWhite);
+                       design::TypographyRole::kText21Bold, design::color::kWhite);
 }
 
 }  // namespace
@@ -282,6 +281,7 @@ void DrawDashboardPage(uint8_t* framebuffer,
         item.selected = index == state.menu.selected_index;
         item.shows_badge = MenuItemShowsBadge(state.menu, index);
         item.badge = MenuItemBadge(state.menu, index);
+        item.shows_bell = index == 1 && state.menu.todos_alarm && item.shows_badge;
 
         MenuItemStyle item_style = {};
         item_style.width = bounds.width;

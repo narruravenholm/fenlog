@@ -1,69 +1,25 @@
 #include "epaper_ui/settings_page.h"
 
-#include <algorithm>
 #include <array>
 
-#include "epaper_ui/font_renderer.h"
+#include "epaper_ui/settings_card_list.h"
 #include "render_utils.h"
 
 namespace epaper_ui {
 namespace {
 
 constexpr auto kTitleRole = design::TypographyRole::kHeadingH1;
-constexpr int kSideInset = design::spacing::k16;
-constexpr int kTopGap = design::spacing::k16;
-constexpr int kTitleBottomGap = design::spacing::k24;
-constexpr int kMenuManualGap = design::spacing::k24;
 
 constexpr std::array<const char*, kSettingsMenuItemCount> kSettingsMenuLabels = {
-    "Network", "Time", "Storage", "Sounds", "Topics", "Features", "Archive", "About",
+    "Network", "Time", "Storage", "Sounds", "Sync", "Topics", "Features", "About", "Manual",
 };
 
-int PageWidth(int portrait_width)
+SettingsCardRow Row(int index, std::string value)
 {
-    return std::max(0, portrait_width - (2 * kSideInset));
-}
-
-MenuContainerState MenuState(const SettingsPageState& state)
-{
-    return {state.menu.selected_index, kSettingsMenuItemCount};
-}
-
-MenuContainerStyle MenuStyle(int width)
-{
-    MenuContainerStyle style = {};
-    style.direction = MenuContainerDirection::kVertical;
-    style.sizing = MenuContainerSizing::kFixedItemExtent;
-    style.width = width;
-    style.item_height = design::menu_item::kHeight;
-    style.item_gap = 0;
-    return style;
-}
-
-struct Layout {
-    int menu_y = 0;
-    UiRect manual_button = {};
-};
-
-Layout BuildLayout(int portrait_width, int portrait_height, const SettingsPageState& state)
-{
-    (void)portrait_height;
-    const int page_width = PageWidth(portrait_width);
-    const int title_y = StatusBarHeight() + kTopGap;
-    const int title_bottom = title_y + LineHeight(kTitleRole);
-
-    Layout layout = {};
-    layout.menu_y = title_bottom + kTitleBottomGap;
-
-    const UiRect menu_bounds =
-        MenuContainerBounds(kSideInset, layout.menu_y, MenuState(state), MenuStyle(page_width));
-
-    ButtonStyle manual_style = {};
-    manual_style.width = page_width;
-    manual_style.center_label = true;
-    layout.manual_button = ButtonBounds(kSideInset, menu_bounds.bottom() + kMenuManualGap,
-                                        state.manual_button, manual_style);
-    return layout;
+    SettingsCardRow row = {};
+    row.label = kSettingsMenuLabels[static_cast<size_t>(index)];
+    row.value = std::move(value);
+    return row;
 }
 
 }  // namespace
@@ -74,59 +30,6 @@ const char* SettingsMenuItemLabel(int index)
         return "";
     }
     return kSettingsMenuLabels[static_cast<size_t>(index)];
-}
-
-UiRect SettingsMenuItemBounds(int portrait_width,
-                              int portrait_height,
-                              const SettingsPageState& state,
-                              int index)
-{
-    if (index < 0 || index >= kSettingsMenuItemCount) {
-        return {};
-    }
-    const Layout layout = BuildLayout(portrait_width, portrait_height, state);
-    return MenuContainerItemBounds(kSideInset, layout.menu_y, MenuState(state),
-                                   MenuStyle(PageWidth(portrait_width)), index);
-}
-
-bool HitTestSettingsMenuItem(int portrait_width,
-                             int portrait_height,
-                             const SettingsPageState& state,
-                             int x,
-                             int y,
-                             int* index)
-{
-    if (index != nullptr) {
-        *index = -1;
-    }
-    for (int candidate = 0; candidate < kSettingsMenuItemCount; ++candidate) {
-        const UiRect bounds =
-            SettingsMenuItemBounds(portrait_width, portrait_height, state, candidate);
-        if (!bounds.IsEmpty() && bounds.Contains(x, y)) {
-            if (index != nullptr) {
-                *index = candidate;
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
-UiRect SettingsManualButtonBounds(int portrait_width,
-                                  int portrait_height,
-                                  const SettingsPageState& state)
-{
-    return BuildLayout(portrait_width, portrait_height, state).manual_button;
-}
-
-bool HitTestSettingsManualButton(int portrait_width,
-                                 int portrait_height,
-                                 const SettingsPageState& state,
-                                 int x,
-                                 int y)
-{
-    const UiRect bounds = SettingsManualButtonBounds(portrait_width, portrait_height, state);
-    return !bounds.IsEmpty() && bounds.Contains(x, y);
 }
 
 void DrawSettingsPage(uint8_t* framebuffer,
@@ -146,46 +49,24 @@ void DrawSettingsPage(uint8_t* framebuffer,
                      {0, 0, portrait_width, portrait_height}, design::color::kWhite);
     DrawStatusBar(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                   status_bar_state);
-
-    const int page_width = PageWidth(portrait_width);
-    const Layout layout = BuildLayout(portrait_width, portrait_height, state);
-    const int title_x = kSideInset;
-    const int title_y = StatusBarHeight() + kTopGap;
     DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                       title_x, title_y, state.title_text, kTitleRole, design::color::kBlack);
+                       design::layout::kSideMargin, StatusBarHeight() + design::spacing::k16,
+                       state.title_text, kTitleRole, design::color::kBlack);
 
-    for (int index = 0; index < kSettingsMenuItemCount; ++index) {
-        const UiRect bounds = MenuContainerItemBounds(kSideInset, layout.menu_y, MenuState(state),
-                                                       MenuStyle(page_width), index);
-        MenuItemState item = {};
-        item.label_text = SettingsMenuItemLabel(index);
-        item.selected = index == state.menu.selected_index;
-
-        MenuItemStyle item_style = {};
-        item_style.width = bounds.width;
-        item_style.height = bounds.height;
-        if (index == kSettingsMenuItemCount - 1) {
-            item_style.bottom_border_thickness = 0;  // no separator under the last row
-        }
-        DrawMenuItem(framebuffer, raw_width, raw_height, portrait_width, portrait_height, bounds.x,
-                    bounds.y, item, item_style);
-        if (index == static_cast<int>(SettingsMenuItem::kSounds)) {
-            // Inline value (design: "Sounds  Off"); inverted when the row is focused.
-            constexpr auto kValueRole = design::TypographyRole::kLabelMedium;
-            const char* value = state.menu.sounds_on ? "On" : "Off";
-            const int value_x = bounds.right() - 16 - MeasureText(kValueRole, value);
-            const int value_y = bounds.y + CenterOffset(bounds.height, LineHeight(kValueRole));
-            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                               value_x, value_y, value, kValueRole,
-                               item.selected ? design::color::kWhite : design::color::kBlack);
-        }
-    }
-
-    ButtonStyle manual_style = {};
-    manual_style.width = layout.manual_button.width;
-    manual_style.center_label = true;
-    DrawButton(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-              layout.manual_button.x, layout.manual_button.y, state.manual_button, manual_style);
+    const SettingsPageMenuState& m = state.menu;
+    SettingsCardListState list = {};
+    list.selected_index = m.selected_index;
+    SettingsCardRow sounds = Row(3, m.sounds_on ? "On" : "Off");
+    sounds.accessory = SettingsCardAccessory::kToggle;
+    sounds.toggle_on = m.sounds_on;
+    list.sections.push_back({"Device",
+                             {Row(0, m.network_value), Row(1, m.time_value),
+                              Row(2, m.storage_value), sounds, Row(4, m.sync_value)}});
+    list.sections.push_back({"Content", {Row(5, m.topics_value), Row(6, "")}});
+    list.sections.push_back({"Help", {Row(7, m.about_value), Row(8, "")}});
+    // Design S60: first section label at y 120, content cut at 712 (the HELP card ends at 716).
+    DrawSettingsCardList(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                         StatusBarHeight() + 76, design::layout::kContentCutY + 8, list);
 
     DrawGlobalFooter(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                      footer_state);

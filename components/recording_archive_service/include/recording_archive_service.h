@@ -116,6 +116,8 @@ struct Snapshot {
     int todo_recording_count = 0;
     // Open (unticked) shopping items, for the Home count (from the SD scan, not persisted).
     int open_shopping_count = 0;
+    // Open todos with an alarm set (Home shows a bell on the Todos row).
+    int open_alarm_todo_count = 0;
     int follow_up_recording_count = 0;
     // completed_todo_count/incomplete_todo_count/todo_recording_count only ever count *active*
     // (non-archived) todos -- an archived todo is tallied in archived_todo_count instead, so

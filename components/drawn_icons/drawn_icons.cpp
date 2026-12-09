@@ -16,9 +16,13 @@ struct Circle {
     float cx, cy, r;
     bool filled;
 };
+struct Point {
+    float x, y;
+};
 struct Shape {
     std::vector<Segment> segments;
     std::vector<Circle> circles;
+    std::vector<std::vector<Point>> polygons;  // filled
 };
 
 constexpr float kPi = 3.14159265f;
@@ -71,6 +75,14 @@ void AddSpeaker(Shape* shape)
 {
     AddPolyline(shape, {{4, 9.5f}, {8, 9.5f}, {12.5f, 5.5f}, {12.5f, 18.5f}, {8, 14.5f}, {4, 14.5f}},
                 true);
+}
+
+// Filled four-point star (the design's sparkle), concave sides.
+void AddStar4(Shape* shape, float cx, float cy, float r)
+{
+    const float k = r * 0.28f;
+    shape->polygons.push_back({{cx, cy - r}, {cx + k, cy - k}, {cx + r, cy}, {cx + k, cy + k},
+                               {cx, cy + r}, {cx - k, cy + k}, {cx - r, cy}, {cx - k, cy - k}});
 }
 
 Shape BuildShape(DrawnIconId id)
@@ -128,6 +140,14 @@ Shape BuildShape(DrawnIconId id)
             s.segments.push_back({4.5f, 3.5f, 5.5f, 4.5f});
             s.segments.push_back({19.5f, 3.5f, 18.5f, 4.5f});
             break;
+        case DrawnIconId::kSparkles:
+            AddStar4(&s, 9.5f, 13.5f, 7.5f);
+            AddStar4(&s, 18.5f, 5.5f, 3.2f);
+            AddStar4(&s, 19, 18.5f, 2.6f);
+            break;
+        case DrawnIconId::kChevronDown:
+            AddPolyline(&s, {{6, 9}, {12, 15}, {18, 9}}, false);
+            break;
         case DrawnIconId::kCount:
         default:
             break;
@@ -147,8 +167,25 @@ float SegmentDistance(const Segment& seg, float px, float py)
     return std::sqrt(ex * ex + ey * ey);
 }
 
+bool InsidePolygon(const std::vector<Point>& poly, float x, float y)
+{
+    bool inside = false;
+    for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+        if (((poly[i].y > y) != (poly[j].y > y)) &&
+            (x < (poly[j].x - poly[i].x) * (y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
 bool Inked(const Shape& shape, float x, float y)
 {
+    for (const auto& poly : shape.polygons) {
+        if (InsidePolygon(poly, x, y)) {
+            return true;
+        }
+    }
     for (const Segment& seg : shape.segments) {
         if (SegmentDistance(seg, x, y) <= kStrokeHalf) {
             return true;

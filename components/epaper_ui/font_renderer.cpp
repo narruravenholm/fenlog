@@ -8,7 +8,13 @@ int MeasureText(design::TypographyRole role, std::string_view text)
     using font_renderer_detail::ScaleMetric;
 
     const font_renderer_detail::FontSelection selection = FontForRole(role);
-    return ScaleMetric(epaper_font::MeasureText(*selection.font, text, selection.tracking),
+    std::string normalized = font_renderer_detail::NormalizeText(text);
+    for (char& ch : normalized) {
+        if (ch == font_renderer_detail::kMiddleDot) {
+            ch = '.';
+        }
+    }
+    return ScaleMetric(epaper_font::MeasureText(*selection.font, normalized, selection.tracking),
                        selection);
 }
 

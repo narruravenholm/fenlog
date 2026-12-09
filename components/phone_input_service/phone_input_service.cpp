@@ -1,5 +1,6 @@
 #include "phone_input_service.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -104,23 +105,45 @@ esp_err_t SendPage(httpd_req_t* request, const std::string& message)
         field = s_field_name;
         active = s_active;
     }
+    // Fenlog design S62 (phone side): black on white, bold, 2 px bordered fields, black button.
     std::string html =
-        "<!DOCTYPE html><html><head><meta name=viewport content='width=device-width,"
-        "initial-scale=1'><title>Fenlog</title><style>body{font-family:sans-serif;"
-        "max-width:28em;margin:2em auto;padding:0 1em}input,textarea,button{font-size:1.1em;"
-        "width:100%;box-sizing:border-box;margin:.4em 0}textarea{height:6em}</style></head><body>"
-        "<h2>Fenlog</h2>";
+        "<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport "
+        "content='width=device-width,initial-scale=1'><title>Fenlog</title><style>"
+        "*{box-sizing:border-box}body{font-family:Inter,-apple-system,Segoe UI,Roboto,sans-serif;"
+        "color:#000;background:#fff;max-width:26em;margin:0 auto;padding:28px 18px}"
+        "h1{font-size:30px;font-weight:900;margin:0}"
+        ".sub{font-size:16px;font-weight:600;color:#666;margin:6px 0 30px}"
+        "label{display:block;font-size:16px;font-weight:900;margin:0 0 20px}"
+        "input,textarea{display:block;width:100%;margin-top:8px;padding:12px 14px;font:inherit;"
+        "font-size:20px;font-weight:700;border:2px solid #000;border-radius:8px;outline:0}"
+        "textarea{height:6.5em;resize:vertical}input:focus,textarea:focus{border-width:3px}"
+        "button{width:100%;height:56px;margin-top:6px;border:0;border-radius:10px;background:#000;"
+        "color:#fff;font:inherit;font-size:20px;font-weight:900}"
+        ".hint{font-size:14px;font-weight:600;color:#666;margin-top:20px;line-height:1.4}"
+        ".msg{border:2px solid #000;border-radius:8px;padding:12px 14px;font-size:16px;"
+        "font-weight:800;margin:0 0 24px}"
+        "</style></head><body><h1>Fenlog</h1><p class=sub>Type for your device</p>";
     if (!message.empty()) {
-        html += "<p><b>" + HtmlEscape(message) + "</b></p>";
+        html += "<p class=msg>" + HtmlEscape(message) + "</p>";
     }
     if (active) {
-        html += "<p>Type for: <b>" + HtmlEscape(field) +
-                "</b></p><form method=post action=/type><label>Code on the device"
-                "<input name=code inputmode=numeric maxlength=4 required></label>"
-                "<label>Text<textarea name=text required></textarea></label>"
-                "<button>Send to device</button></form>";
-    } else {
-        html += "<p>Nothing to type right now. Open a text field on the device first.</p>";
+        std::string lower = field;
+        for (char& c : lower) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        const bool secret = lower.find("password") != std::string::npos ||
+                            lower.find("key") != std::string::npos;
+        html += "<form method=post action=/type><label>" + HtmlEscape(field);
+        html += secret ? "<input type=password name=text autocomplete=off required autofocus>"
+                       : "<textarea name=text required autofocus></textarea>";
+        html += "</label><label>Code from the screen<input name=code inputmode=numeric "
+                "pattern='[0-9]*' maxlength=4 autocomplete=off required></label>"
+                "<button>Send to device</button></form>"
+                "<p class=hint>Text appears on the e-paper screen right away. The page closes "
+                "itself when done.</p>";
+    } else if (message.empty()) {
+        html += "<p class=msg>Nothing to type right now. Open a text field on the device "
+                "first.</p>";
     }
     html += "</body></html>";
     httpd_resp_set_type(request, "text/html");

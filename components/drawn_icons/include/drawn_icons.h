@@ -19,6 +19,8 @@ enum class DrawnIconId : uint8_t {
     kRestore,
     kBook,
     kLed,
+    kSparkles,
+    kChevronDown,
     kCount,
 };
 

@@ -20,6 +20,7 @@ enum class ActivateIntent : uint8_t {
     kShowAbout,
     kToggleSounds,
     kShowFeatures,
+    kSyncNow,
     kShowOnboarding,
 };
 
@@ -42,6 +43,7 @@ struct ActivateCallbacks {
     std::function<void()> show_onboarding;
     std::function<void()> toggle_sounds;
     std::function<void()> show_features;
+    std::function<void()> sync_now;
 };
 
 ActivateResult HandlePrimaryActivate(const SettingsPageCoordinator& coordinator);

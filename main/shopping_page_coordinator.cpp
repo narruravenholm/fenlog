@@ -149,6 +149,7 @@ epaper_ui::NotesPageState ShoppingPageCoordinator::BuildState() const
 
     epaper_ui::TimelineListState timeline = {};
     timeline.item_label_plural = "Items";
+    timeline.variant = epaper_ui::TimelineVariant::kShopping;
     timeline.empty_state_text = "Nothing to buy";
     timeline.empty_state_icon_asset = project_assets::GetIcon(EmbeddedIconId::kCheck);
     timeline.visible_group_index = focus_.VisibleGroupIndex();

@@ -3,11 +3,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 #include "design_tokens.h"
 #include "epaper_ui/bitmap_font.h"
 #include "epaper_ui/generated_epaper_fonts.h"
+#include "epaper_ui/generated_epaper_fonts_small.h"
 
 namespace epaper_ui {
 
@@ -15,6 +17,64 @@ int MeasureText(design::TypographyRole role, std::string_view text);
 int LineHeight(design::TypographyRole role);
 
 namespace font_renderer_detail {
+
+// The bitmap fonts are ASCII only. Map the few UTF-8 characters the design uses onto it: the
+// middle dot becomes kMiddleDot (drawn as a raised period), dashes/quotes/ellipsis their ASCII
+// form, any other non-ASCII character a single '?'.
+inline constexpr char kMiddleDot = '\x7F';
+
+inline std::string NormalizeText(std::string_view text)
+{
+    std::string out;
+    out.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c < 0x80) {
+            out.push_back(static_cast<char>(c));
+            ++i;
+            continue;
+        }
+        const size_t len = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
+        uint32_t cp = (len == 1) ? c : (c & (0xFFU >> (len + 1)));
+        for (size_t k = 1; k < len && i + k < text.size(); ++k) {
+            cp = (cp << 6) | (static_cast<unsigned char>(text[i + k]) & 0x3FU);
+        }
+        i += len;
+        switch (cp) {
+            case 0xB7:
+            case 0x2022:
+            case 0x22C5:
+                out.push_back(kMiddleDot);
+                break;
+            case 0x2013:
+            case 0x2014:
+            case 0x2212:
+                out.push_back('-');
+                break;
+            case 0x2018:
+            case 0x2019:
+                out.push_back('\'');
+                break;
+            case 0x201C:
+            case 0x201D:
+                out.push_back('"');
+                break;
+            case 0x2026:
+                out.append("...");
+                break;
+            case 0xA0:
+                out.push_back(' ');
+                break;
+            case 0x2192:
+                out.append("->");
+                break;
+            default:
+                out.push_back('?');
+                break;
+        }
+    }
+    return out;
+}
 
 struct FontSelection {
     const epaper_font::BitmapFont* font = nullptr;
@@ -67,6 +127,23 @@ inline FontSelection MakeFontSelection(const design::TypographySpec& spec,
 inline FontSelection FontForRole(design::TypographyRole role)
 {
     const design::TypographySpec spec = design::TypographySpecForRole(role);
+    // Small design sizes: native bitmaps, never scaled.
+    if (spec.size == design::typography::k14) {
+        return MakeFontSelection(spec, 14, epaper_fonts::kInter14SemiBold,
+                                 epaper_fonts::kInter14Bold, epaper_fonts::kInter14Black);
+    }
+    if (spec.size == design::typography::k16) {
+        return MakeFontSelection(spec, 16, epaper_fonts::kInter16SemiBold,
+                                 epaper_fonts::kInter16Bold, epaper_fonts::kInter16Black);
+    }
+    if (spec.size == design::typography::k18) {
+        return MakeFontSelection(spec, 18, epaper_fonts::kInter18SemiBold,
+                                 epaper_fonts::kInter18Bold, epaper_fonts::kInter18Black);
+    }
+    if (spec.size == design::typography::k21) {
+        return MakeFontSelection(spec, 21, epaper_fonts::kInter21SemiBold,
+                                 epaper_fonts::kInter21Bold, epaper_fonts::kInter21Black);
+    }
     if (spec.size == design::typography::k22) {
         return MakeFontSelection(spec, 22, epaper_fonts::kInter22SemiBold,
                                  epaper_fonts::kInter22Bold, epaper_fonts::kInter22Black);
@@ -104,7 +181,7 @@ template <typename DrawPixelFn>
 void DrawText(const DrawPixelFn& draw_pixel,
               int x,
               int y,
-              std::string_view text,
+              std::string_view text_in,
               uint8_t color,
               design::TypographyRole role)
 {
@@ -112,17 +189,22 @@ void DrawText(const DrawPixelFn& draw_pixel,
     using font_renderer_detail::ScaleMetric;
 
     const font_renderer_detail::FontSelection selection = FontForRole(role);
+    const std::string normalized = font_renderer_detail::NormalizeText(text_in);
+    const std::string_view text = normalized;
     int cursor_x = x;
     for (size_t index = 0; index < text.size(); ++index) {
+        const bool middle_dot = text[index] == font_renderer_detail::kMiddleDot;
         const epaper_font::GlyphBitmap* glyph =
-            epaper_font::FindGlyph(*selection.font, text[index]);
+            epaper_font::FindGlyph(*selection.font, middle_dot ? '.' : text[index]);
         if (glyph == nullptr) {
             continue;
         }
 
         const int glyph_x = cursor_x + ScaleMetric(glyph->bearing_x, selection);
+        const int raise =
+            middle_dot ? (ScaleMetric(selection.font->ascent, selection) * 3) / 10 : 0;
         const int glyph_y = y + ScaleMetric(selection.font->ascent, selection) -
-                            ScaleMetric(glyph->bearing_y, selection);
+                            ScaleMetric(glyph->bearing_y, selection) - raise;
 
         for (int row = 0; row < glyph->height; ++row) {
             const int row_start = glyph_y + ScaleMetric(row, selection);

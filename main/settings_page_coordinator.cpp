@@ -12,10 +12,11 @@ constexpr NavigationItemRole kMenuRoles[epaper_ui::kSettingsMenuItemCount] = {
     NavigationItemRole::kSettingsMenuTime,
     NavigationItemRole::kSettingsMenuStorage,
     NavigationItemRole::kSettingsMenuSounds,
+    NavigationItemRole::kSettingsMenuSync,
     NavigationItemRole::kSettingsMenuTopics,
     NavigationItemRole::kSettingsMenuFeatures,
-    NavigationItemRole::kSettingsMenuTodos,
     NavigationItemRole::kSettingsMenuAbout,
+    NavigationItemRole::kSettingsManualOnboardingButton,
 };
 
 }  // namespace
@@ -57,10 +58,11 @@ epaper_ui::SettingsPageState SettingsPageCoordinator::BuildState() const
     }
 
     state.menu.sounds_on = feature_flags::Get().sounds;
-
-    state.manual_button = {
-        .label_text = "Manual",
-        .selected = IsRoleFocused(NavigationItemRole::kSettingsManualOnboardingButton),
-    };
+    state.menu.network_value = values_.network;
+    state.menu.time_value = values_.time;
+    state.menu.storage_value = values_.storage;
+    state.menu.sync_value = values_.sync;
+    state.menu.topics_value = values_.topics;
+    state.menu.about_value = values_.about;
     return state;
 }

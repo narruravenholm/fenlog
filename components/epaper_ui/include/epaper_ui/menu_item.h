@@ -17,6 +17,8 @@ struct MenuItemState {
     bool selected = false;
     bool shows_badge = false;
     BadgeState badge = {};
+    // Bell left of the badge (Home Todos row while an alarm is set, design S10).
+    bool shows_bell = false;
 
     bool operator==(const MenuItemState& other) const = default;
 };

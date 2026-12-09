@@ -139,6 +139,46 @@ ProjectionState GetProjectionState()
     return s_projection_state;
 }
 
+LayoutState LayoutForScreen(display_service::ScreenId screen, bool todos_archive_view)
+{
+    LayoutState layout = {};
+    layout.visible = true;
+    // Context-dependent, not a fixed set: on Home there's no point showing a "go Home" icon, so
+    // it shows everything else instead; everywhere else, Settings/Sticky aren't needed mid-task
+    // and just get in the way of the one icon that matters -- the way back to Home. Mic
+    // (press-and-hold-to-record) stays visible everywhere either way, since it's the core action
+    // and was never part of this visibility split. Each page's NavigationModel mirrors this same
+    // split (see AddFooterItems in components/page_navigation/navigation_model.cpp) so roving
+    // focus can't land on an icon the user can't see.
+    //
+    // WiFi and Time no longer have footer icons of their own -- they're reached from the
+    // Settings hub instead, so show_wifi/show_time are permanently false now. Each page's own
+    // NavigationModel (AddFooterItems) no longer places a kFooterWifi/kFooterTime item either,
+    // so those two roles are unreachable app-wide; left defined rather than removed outright to
+    // avoid a wide mechanical sweep of every page runtime's footer-index mapping for no behavior
+    // change.
+    const bool is_home = screen == display_service::ScreenId::kHome;
+    layout.show_settings = is_home;
+    layout.show_wifi = false;
+    layout.show_time = false;
+    layout.show_sticky = is_home;
+    layout.show_home = !is_home;
+    layout.show_mic = true;
+    // Todos adds Archive + Info next to Home (design: "Home · Archive · Info").
+    const bool is_todos = screen == display_service::ScreenId::kTodos;
+    layout.show_archive = is_todos;
+    layout.show_info = is_todos;
+    layout.archive_active = is_todos && todos_archive_view;
+    // Notes adds Tag + Info next to Home (design: "Home - Tag - Info").
+    const bool is_notes = screen == display_service::ScreenId::kNotes;
+    layout.show_tag = is_notes;
+    // Shopping: Home, Tag (Shopping topics), Info.
+    const bool is_shopping = screen == display_service::ScreenId::kShopping;
+    layout.show_tag = is_notes || is_shopping;
+    layout.show_info = is_todos || is_notes || is_shopping;
+    return layout;
+}
+
 epaper_ui::GlobalFooterState BuildState()
 {
     LayoutState layout = {};

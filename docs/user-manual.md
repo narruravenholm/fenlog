@@ -109,39 +109,21 @@ This is the core interaction:
    for quick captures, not long dictation. If you keep holding past 10
    seconds, it stops automatically.
 3. **Release the Record button.** You'll hear a stop cue and the
-   recording is saved right away. There is no menu to pick from, and
-   recordings are never played back on the device.
-4. **The AI files it for you.** With WiFi and a Gemini key, Fenlog
-   transcribes the recording in the background (a brief "Transcribing
-   recording..." message), then decides whether it is a **Todo** (something
-   to do, a reminder, an errand) or a **Note**. Without a key it uses a
-   simple word rule instead ("remind me", "I have to", "ich muss",
-   "nicht vergessen" and similar make it a Todo). Everything else is a Note.
-   A bad take can be deleted from Notes.
-3. **Release the Record button.** You'll hear a stop cue, and the tag menu
-   opens right away. Recordings are never played back on the device.
-4. **Choose a tag**, from a menu with five options:
-   - **Note** — a general thought.
-   - **Task** — something to do. (This is what shows up on the **Todos**
-     screen — the tag itself is called "Task," even though the screen
-     that lists them is called "Todos.")
-   - **Shopping item** — puts what you said on the [Shopping list](#shopping).
-   - **Topic** — doesn't save a note at all. Fenlog transcribes what
-   - **Idea** — something to mull over later.
-   - **Topic** — doesn't save a note at all. Fenlog transcribes what
-     you said, distills it into a short name, and adds it as a new
-     [topic](#topics) (e.g. hold Record, say "kitchen renovation," pick
-     Topic — that project name now exists as a topic you can tag other
-     entries with). Nothing is saved to the SD card for this option,
-     same as Discard below.
-   - **Discard** — throws the recording away. Nothing is saved to the SD
-     card if you pick this.
-5. If you tagged it Note, Task, or Idea, and Fenlog has WiFi and a
-   Gemini key configured, it transcribes the recording in the
-   background — you'll see a brief "Transcribing recording..." message,
-   then either a transcript being saved or a note that transcription
-   failed. Topic and Discard skip this: Topic transcribes immediately to
-   produce its name (see above), and Discard has nothing to transcribe.
+   recording is saved. Recordings are never played back on the device.
+4. **Where it goes** depends on the screen you recorded on:
+   - **Notes, Todos or Shopping** — it is saved right there. The AI only
+     moves it when it clearly belongs elsewhere (e.g. "buy oat milk" said on
+     Notes lands on Shopping).
+   - **Home** — a **Save to** popup asks: **Note**, **Todo**, **Shopping** or
+     **Discard** (throws it away). Your pick is final.
+   - **Any other screen** — the AI decides between Note, Todo and Shopping.
+   - Right after **+ Add by voice** in the tag lists (within a minute), the
+     take becomes a new tag instead (see [Topics](#topics)).
+5. **Transcription.** With WiFi and a Gemini key, Fenlog transcribes the
+   recording in the background (a brief "Transcribing recording..."
+   message). A todo gets its day and alarm from what you said ("tomorrow at
+   9"). Without a key, a simple word rule sorts recordings started outside a
+   list ("remind me", "ich muss" → Todo; "buy", "einkaufen" → Shopping).
 
 **If you're offline when you record**, the clip still saves to the SD
 card — it just gets marked as pending. The moment Fenlog reconnects to
@@ -371,8 +353,8 @@ the old on-screen keyboard is used instead.
 
 ## Settings
 
-Settings is a hub, like a phone's settings app: eight rows, plus one
-action below them:
+Settings is a hub, like a phone's settings app: a scrolling list of cards
+(each row shows its current value on the right):
 
 - **Network** — WiFi and Access Point.
 - **Time** — timezone and clock.
@@ -381,15 +363,15 @@ action below them:
   device makes no clicks, lock/unlock or popup sounds (error sounds and the
   recording start/stop cues still play). Sounds are off by default.
 - **Topics** — create, rename, and delete topics.
+- **Sync** — shows "Sync now" (or Offline); select it to retry pending
+  transcriptions right away.
 - **Features** — a checklist of the optional parts of the app: Todos, Todo
   alarms, Shopping, Follow up, Books and Suggest new tags. Untick one and
   select **Done** to switch it off. Notes is always on. With Todos off the
-  lock screen no longer lists your open todos.
-- **Archive** — how long done todos stay before they are archived.
+  lock screen no longer lists your open todos. **Archive settings** at the
+  bottom opens how long done todos stay before they are archived.
 - **About** — firmware version and acknowledgments.
-- **Manual** — replays the first-time onboarding carousel. This one isn't
-  a heading — it's a direct action, since there's nothing to configure on
-  it.
+- **Manual** — replays the first-time onboarding carousel.
 
 Select a heading to open its page. Every one of those pages has its own
 **Back** button at the bottom that returns you to this Settings hub. The
@@ -458,8 +440,8 @@ thought](#recording-a-thought).
 Each row shows the tag and how many entries use it, or "suggested" (added
 by the AI, not confirmed yet) or "pending delete".
 
-- **+ Add by voice** — then hold the mic and say the tag; that take becomes
-  a new tag instead of a note.
+- **+ Add by voice** — then hold the mic within a minute and say the tag;
+  that take becomes a new tag instead of a note.
 - Select a **suggested** tag: **Keep** (the AI uses it from now on) or
   **Remove**.
 - Select a **used** tag: **Keep using**, **Rename** (keyboard) or

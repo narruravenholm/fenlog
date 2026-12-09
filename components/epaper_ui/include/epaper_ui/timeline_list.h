@@ -20,6 +20,15 @@ struct TimelineGroupState {
     bool operator==(const TimelineGroupState& other) const = default;
 };
 
+// How the rows look (Fenlog design boards): Notes cards (S20), Todos time rail (S24), Shopping
+// category sections (S95), Todos archive rows (S29).
+enum class TimelineVariant : uint8_t {
+    kNotes = 0,
+    kTodos,
+    kShopping,
+    kArchive,
+};
+
 // A vertical, date-grouped timeline. Each group is a label "chip" over a rail with indented item
 // cards. One group can be "active" (its item list entered); focus/selection drive the visuals.
 struct TimelineListState {
@@ -27,6 +36,7 @@ struct TimelineListState {
     std::string empty_state_text = {};
     std::string item_label_plural = "Notes";
     const EmbeddedImageAsset* empty_state_icon_asset = nullptr;
+    TimelineVariant variant = TimelineVariant::kNotes;
     int visible_group_index = -1;
     int focused_group_index = -1;
     int active_group_index = -1;

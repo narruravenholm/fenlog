@@ -340,6 +340,8 @@ epaper_ui::TodosPageState TodosPageCoordinator::BuildState() const
 
     epaper_ui::TimelineListState timeline = {};
     timeline.item_label_plural = "Todos";
+    timeline.variant = archive_view ? epaper_ui::TimelineVariant::kArchive
+                                    : epaper_ui::TimelineVariant::kTodos;
     timeline.empty_state_text = archive_view ? "Nothing archived" : "No todos available";
     timeline.empty_state_icon_asset = project_assets::GetIcon(EmbeddedIconId::kTaskStart);
     timeline.visible_group_index = focus_.VisibleGroupIndex();

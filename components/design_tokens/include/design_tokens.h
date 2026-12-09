@@ -28,6 +28,15 @@ enum class TypographyRole : uint8_t {
     kDisplayXL,
     // Splash wordmark ("Fenlog"): the largest full-alphabet Inter Black that fits the width.
     kWordmark,
+    // Fenlog design small sizes (generated_epaper_fonts_small): captions, rows, hints.
+    kText14Bold,
+    kText16,
+    kText16Bold,
+    kText18,
+    kText18Bold,
+    kText21,
+    kText21Bold,
+    kText21Black,
 };
 
 namespace spacing {
@@ -84,6 +93,10 @@ inline constexpr int kShadowOffset = spacing::k8;
 
 namespace typography {
 
+inline constexpr int k14 = 14;
+inline constexpr int k16 = 16;
+inline constexpr int k18 = 18;
+inline constexpr int k21 = 21;
 inline constexpr int k22 = 22;
 inline constexpr int k26 = 26;
 inline constexpr int k32 = 32;
@@ -151,6 +164,22 @@ constexpr TypographySpec TypographySpecForRole(TypographyRole role)
             return {typography::k165, font_weight::kBlack, 1, 0};
         case TypographyRole::kWordmark:
             return {typography::k55, font_weight::kBlack, 1, 0};
+        case TypographyRole::kText14Bold:
+            return {typography::k14, font_weight::kBold, 1, 18};
+        case TypographyRole::kText16:
+            return {typography::k16, font_weight::kSemibold, 1, 20};
+        case TypographyRole::kText16Bold:
+            return {typography::k16, font_weight::kBold, 1, 20};
+        case TypographyRole::kText18:
+            return {typography::k18, font_weight::kSemibold, 1, 24};
+        case TypographyRole::kText18Bold:
+            return {typography::k18, font_weight::kBold, 1, 24};
+        case TypographyRole::kText21:
+            return {typography::k21, font_weight::kSemibold, 1, 26};
+        case TypographyRole::kText21Bold:
+            return {typography::k21, font_weight::kBold, 1, 26};
+        case TypographyRole::kText21Black:
+            return {typography::k21, font_weight::kBlack, 1, 26};
     }
 
     return {};

@@ -9,6 +9,12 @@
 #include "page_navigation/navigation_model.h"
 #include "page_navigation/roving_focus.h"
 
+// Fenlog design: every group is always shown expanded and UP/DOWN walks the item rows directly
+// (focus = fill on the item, no chip-level stop). Landing on a group chip auto-enters its rows,
+// moving past a group's last row continues in the next non-empty group, and moving past the last
+// row leaves the list for the next navigation item (the footer). The chip level still exists
+// internally so the footer/navigation model stays unchanged.
+//
 // Shared focus/navigation state machine for every two-level "date-chip groups -> item rows"
 // timeline page (Notes/Todos/Follow-up): the top level roves date-group chips (and the footer);
 // entering a group activates a second focus level over that group's item rows. `Entry` just needs
@@ -56,6 +62,9 @@ public:
         focus_.Configure(navigation_model_.item_count, 0);
         item_focus_.Configure(0, 0);
         visible_group_index_ = GroupCount() > 0 ? 0 : -1;
+        if (FocusedGroupIndex() >= 0 && !AutoEnter(1)) {
+            MovePastGroups(1);
+        }
     }
 
     // Selection-preserving reactive refresh (e.g. an archive-changed event): tries to restore the
@@ -90,6 +99,7 @@ public:
                 }
             }
         }
+        AutoEnter(1);
     }
 
     bool MoveFocus(int delta)
@@ -97,13 +107,23 @@ public:
         if (delta == 0) {
             return false;
         }
+        const int step = delta > 0 ? 1 : -1;
         if (item_list_active_) {
-            if (!item_focus_.Move(delta)) {
-                return false;
+            const int count =
+                static_cast<int>(groups_[static_cast<size_t>(active_group_index_)].entries.size());
+            const int next = item_focus_.index() + delta;
+            if (next >= 0 && next < count) {
+                item_focus_.SetIndex(next);
+                visible_group_index_ = active_group_index_;
+                UpdateSelectedRecordingId();
+                return true;
             }
-            visible_group_index_ = active_group_index_;
-            UpdateSelectedRecordingId();
-            return true;
+            const int group = NextNonEmptyGroup(active_group_index_ + step, step);
+            if (group >= 0) {
+                return EnterGroupItem(group, step > 0 ? 0 : LastIndex(group));
+            }
+            ExitItemList();
+            return MovePastGroups(step);
         }
         if (!focus_.Move(delta)) {
             return false;
@@ -111,6 +131,9 @@ public:
         const int group = FocusedGroupIndex();
         if (group >= 0) {
             visible_group_index_ = group;
+            if (!AutoEnter(step)) {
+                MovePastGroups(step);
+            }
         }
         return true;
     }
@@ -271,6 +294,53 @@ public:
     const page_navigation::RovingFocus& focus() const { return focus_; }
 
 private:
+    int LastIndex(int group) const
+    {
+        return static_cast<int>(groups_[static_cast<size_t>(group)].entries.size()) - 1;
+    }
+
+    int NextNonEmptyGroup(int from, int step) const
+    {
+        for (int g = from; g >= 0 && g < GroupCount(); g += step) {
+            if (!groups_[static_cast<size_t>(g)].entries.empty()) {
+                return g;
+            }
+        }
+        return -1;
+    }
+
+    // Focus sits on a group chip: enter the nearest non-empty group's rows in the direction of
+    // travel (first row going down, last row going up). False when every group is empty.
+    bool AutoEnter(int step)
+    {
+        const int chip = FocusedGroupIndex();
+        if (item_list_active_ || chip < 0) {
+            return false;
+        }
+        int group = NextNonEmptyGroup(chip, step);
+        if (group < 0) {
+            group = NextNonEmptyGroup(chip, -step);
+        }
+        if (group < 0) {
+            return false;
+        }
+        return EnterGroupItem(group, step > 0 ? 0 : LastIndex(group));
+    }
+
+    // Leave the chip level for the next non-group navigation item (e.g. the footer).
+    bool MovePastGroups(int step)
+    {
+        for (int n = 0; n < navigation_model_.item_count; ++n) {
+            if (!focus_.Move(step)) {
+                return false;
+            }
+            if (FocusedGroupIndex() < 0) {
+                return true;
+            }
+        }
+        return true;
+    }
+
     void UpdateSelectedRecordingId()
     {
         const Entry* entry = SelectedEntry();

@@ -8,6 +8,7 @@
 #include <string>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "chroninkle_task_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -38,17 +39,21 @@ constexpr size_t kSignalWindowSamples = 240;
 constexpr int32_t kSpeechPeakThreshold = 700;
 constexpr size_t kMinSpeechWindows = 3;
 
-// Index into kTagOptions used for the automatic save (Note).
-constexpr int kAutoSaveTagIndex = 0;
+// Indexes into kTagOptions. The "Save to" popup shows the first four; Topic is reached only
+// through "+ Add by voice".
+constexpr int kNoteTagIndex = 0;
+constexpr int kTaskTagIndex = 1;
+constexpr int kShoppingTagIndex = 2;
 
 constexpr std::array<TagOption, 5> kTagOptions = {{
     {.tag = recording_archive_service::RecordingTag::kNote, .label_text = "Note"},
-    {.tag = recording_archive_service::RecordingTag::kTask, .label_text = "Task"},
-    // "Idea" is archived in the design; its slot is the Shopping list now.
-    {.tag = recording_archive_service::RecordingTag::kShopping, .label_text = "Shopping item"},
-    {.label_text = "Topic", .is_topic = true},
+    {.tag = recording_archive_service::RecordingTag::kTask, .label_text = "Todo"},
+    {.tag = recording_archive_service::RecordingTag::kShopping, .label_text = "Shopping"},
     {.label_text = "Discard", .is_discard = true},
+    {.label_text = "Topic", .is_topic = true},
 }};
+
+constexpr int64_t kTopicCaptureWindowUs = 60LL * 1000 * 1000;
 
 struct GuardrailResult {
     bool accepted = false;
@@ -62,6 +67,14 @@ void* s_event_context = nullptr;
 bool s_initialized = false;
 Snapshot s_snapshot = {};
 std::string s_pending_recording_id = {};
+// Where the current take was started, and how its transcript is filed afterwards.
+Origin s_take_origin = Origin::kAuto;
+recording_auto_file::Mode s_pending_file_mode = recording_auto_file::Mode::kAuto;
+recording_archive_service::RecordingTag s_pending_file_tag =
+    recording_archive_service::RecordingTag::kNote;
+recording_auto_file::Mode s_next_file_mode = recording_auto_file::Mode::kFixed;
+std::atomic<int64_t> s_topic_capture_armed_us{0};
+bool s_topic_capture_pending = false;  // the current take started inside the topic window
 
 // Cue tokens make a late callback harmless: every cue we queue bumps the token, so a
 // result that arrives after the session has moved on (cancel, failure, a new recording)
@@ -262,16 +275,39 @@ void AdvanceToTagSelection(const char* reason)
         if (s_snapshot.phase != Phase::kStopCue) {
             return;
         }
-        ESP_LOGI(kTag, "Saving take, AI files it later (%s)", reason);
-        // Internal hand-off state only: not notified, so no tag menu is shown.
         s_snapshot.phase = Phase::kAwaitingTagSelection;
         s_snapshot.last_error_code.clear();
         s_snapshot.last_error_message.clear();
+        // Home / Lock screen: ask where it belongs (app_shell shows the "Save to" popup).
+        if (s_take_origin == Origin::kAsk && !s_topic_capture_pending) {
+            ESP_LOGI(kTag, "Take finished on Home/Lock, asking where it goes (%s)", reason);
+            NotifyLocked();
+            return;
+        }
     }
-    // "+ Add by voice" on the topic list armed this take as a new topic instead of a Note.
-    const int topic_index = TopicOptionIndex();
-    (void)SubmitTagSelection(ConsumeTopicCaptureArmed() && topic_index >= 0 ? topic_index
-                                                                            : kAutoSaveTagIndex);
+    // "+ Add by voice" on the topic list armed this take as a new topic.
+    if (ConsumeTopicCaptureArmed()) {
+        (void)SubmitTagSelection(TopicOptionIndex());
+        return;
+    }
+    int index = kNoteTagIndex;
+    s_next_file_mode = recording_auto_file::Mode::kHint;
+    switch (s_take_origin) {
+        case Origin::kTask:
+            index = kTaskTagIndex;
+            break;
+        case Origin::kShopping:
+            index = kShoppingTagIndex;
+            break;
+        case Origin::kNote:
+            break;
+        default:
+            s_next_file_mode = recording_auto_file::Mode::kAuto;
+            break;
+    }
+    ESP_LOGI(kTag, "Saving take as %s, AI files it (%s)",
+             std::string(kTagOptions[static_cast<size_t>(index)].label_text).c_str(), reason);
+    (void)SubmitTagSelection(index);
 }
 
 // Fires once the stop cue has finished (or failed); the tag menu follows right away.
@@ -418,18 +454,22 @@ const std::array<TagOption, 5>& TagOptions()
     return kTagOptions;
 }
 
-namespace {
-std::atomic<bool> s_topic_capture_armed{false};
-}  // namespace
-
 void ArmTopicCapture()
 {
-    s_topic_capture_armed.store(true, std::memory_order_relaxed);
+    s_topic_capture_armed_us.store(esp_timer_get_time(), std::memory_order_relaxed);
+}
+
+void DisarmTopicCapture()
+{
+    s_topic_capture_armed_us.store(0, std::memory_order_relaxed);
 }
 
 bool ConsumeTopicCaptureArmed()
 {
-    return s_topic_capture_armed.exchange(false, std::memory_order_relaxed);
+    const bool pending = s_topic_capture_pending;
+    s_topic_capture_pending = false;
+    const int64_t armed_us = s_topic_capture_armed_us.exchange(0, std::memory_order_relaxed);
+    return pending || (armed_us != 0 && esp_timer_get_time() - armed_us < kTopicCaptureWindowUs);
 }
 
 int TopicOptionIndex()
@@ -560,6 +600,10 @@ bool HandlePowerLongPressStart(const Context& context)
         if (s_snapshot.phase != Phase::kArmed) {
             return false;
         }
+        s_take_origin = context.origin;
+        const int64_t armed_us = s_topic_capture_armed_us.load(std::memory_order_relaxed);
+        s_topic_capture_pending =
+            armed_us != 0 && esp_timer_get_time() - armed_us < kTopicCaptureWindowUs;
     }
 
     // Capture starts before the cue, not after it: waiting for the cue to finish would
@@ -719,6 +763,13 @@ bool SubmitTagSelection(int selected_index)
 
     recording_archive_service::SaveOptions options = {};
     options.tag = kTagOptions[static_cast<size_t>(selected_index)].tag;
+    {
+        // A tag picked in the "Save to" popup is final; an automatic save is filed by the AI.
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_pending_file_mode = s_next_file_mode;
+        s_pending_file_tag = options.tag;
+        s_next_file_mode = recording_auto_file::Mode::kFixed;
+    }
     const bool gemini_ready = s_network_connected.load(std::memory_order_relaxed) &&
                               gemini_service::GetSnapshot().runtime.ready;
     options.pending_transcription = !gemini_ready;
@@ -877,6 +928,8 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
     bool should_attach_transcript = false;
     std::string pending_recording_id;
     std::string transcript_text;
+    recording_auto_file::Mode file_mode = recording_auto_file::Mode::kAuto;
+    recording_archive_service::RecordingTag file_tag = recording_archive_service::RecordingTag::kNote;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_snapshot.request_in_flight = event.snapshot.request_in_flight;
@@ -885,6 +938,8 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
             should_attach_transcript = true;
             pending_recording_id = s_pending_recording_id;
             transcript_text = event.snapshot.last_transcript;
+            file_mode = s_pending_file_mode;
+            file_tag = s_pending_file_tag;
         }
     }
 
@@ -896,7 +951,8 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
         const recording_archive_service::SaveResult save_result =
             recording_archive_service::SaveTranscript(pending_recording_id, transcript_text);
         if (save_result.transcript_saved) {
-            recording_auto_file::FileAsync(pending_recording_id, transcript_text);
+            recording_auto_file::FileAsync(pending_recording_id, transcript_text, file_mode,
+                                           file_tag);
         }
         ESP_LOGI(kTag,
                  "Transcript save result: success=%d transcript_saved=%d metadata_saved=%d transcript=%s metadata=%s error=%s",

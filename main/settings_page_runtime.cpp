@@ -1,7 +1,15 @@
 #include "settings_page_runtime.h"
 
 #include <atomic>
+#include <cstdio>
 #include <mutex>
+#include <string>
+
+#include "esp_app_desc.h"
+#include "storage_service.h"
+#include "timezone_service.h"
+#include "topic_service.h"
+#include "wifi_service.h"
 
 #include "epaper_ui/select_modal.h"
 #include "feature_flags.h"
@@ -92,8 +100,53 @@ bool FooterProjectionChangedForFocusIndexes(int old_focus_index, int new_focus_i
            FooterItemForSelectedIndex(new_projection.footer_selected_index);
 }
 
+// Right-hand values of the Settings rows (design S60: "HomeNet", "24h · Berlin", "12.4 GB free",
+// topic count, "v1.1.0").
+SettingsPageCoordinator::Values BuildValues()
+{
+    SettingsPageCoordinator::Values values = {};
+    const wifi_service::UiState wifi = wifi_service::GetUiState();
+    values.network = !wifi.wifi_enabled ? "Off" : (wifi.connected ? wifi.ssid : "Not connected");
+    values.sync = wifi.connected ? "Sync now" : "Offline";
+
+    const timezone_service::Snapshot tz = timezone_service::GetSnapshot();
+    std::string city = tz.settings.location;
+    if (city.empty()) {
+        city = tz.settings.timezone_name;
+        const size_t slash = city.rfind('/');
+        if (slash != std::string::npos) {
+            city = city.substr(slash + 1);
+        }
+        for (char& ch : city) {
+            if (ch == '_') {
+                ch = ' ';
+            }
+        }
+    }
+    values.time = city.empty() ? "12h" : "12h · " + city;
+
+    storage_service::StorageStats stats = {};
+    if (storage_service::GetStorageStats(&stats) && stats.available) {
+        char buffer[24] = {};
+        std::snprintf(buffer, sizeof(buffer), "%.1f GB free",
+                      static_cast<double>(stats.free_bytes) / (1024.0 * 1024.0 * 1024.0));
+        values.storage = buffer;
+    } else {
+        values.storage = "No SD card";
+    }
+
+    int topics = 0;
+    for (const topic_service::Topic& topic : topic_service::GetSnapshot().topics) {
+        topics += topic.suggested ? 0 : 1;
+    }
+    values.topics = std::to_string(topics);
+    values.about = std::string("v") + esp_app_get_description()->version;
+    return values;
+}
+
 epaper_ui::SettingsPageState BuildStateLocked()
 {
+    s_coordinator.SetValues(BuildValues());
     return s_coordinator.BuildState();
 }
 
@@ -259,6 +312,8 @@ bool ShowFeaturesModal()
     modal.items.push_back({.label_text = "Books", .checked = flags.books});
     modal.items.push_back({.label_text = "Suggest new tags", .checked = flags.suggest_tags});
     modal.items.push_back({.label_text = "Done", .is_submit = true});
+    // The Archive (done todos, days kept) moved here from the Settings list (design S69).
+    modal.items.push_back({.label_text = "Archive settings", .is_submit = true});
     s_features_pending.store(true);
     const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
@@ -268,10 +323,13 @@ bool ShowFeaturesModal()
     return true;
 }
 
-bool HandleFeaturesSubmit(const std::vector<bool>& checked_items)
+bool HandleFeaturesSubmit(const std::vector<bool>& checked_items, int selected_index)
 {
     if (!s_features_pending.exchange(false)) {
         return false;
+    }
+    if (selected_index == 7) {
+        RequestShowTodos();
     }
     if (checked_items.size() < 6) {
         return true;

@@ -247,11 +247,11 @@ void SetDueAlarms(int count, const std::string& first_title, const std::string& 
     epaper_ui::DashboardDueBannerState banner = {};
     if (count == 1) {
         banner.visible = true;
-        banner.meta_text = "Todo alarm - due " + since_text;
+        banner.meta_text = "Todo alarm · due " + since_text;
         banner.title_text = first_title;
     } else if (count > 1) {
         banner.visible = true;
-        banner.meta_text = std::to_string(count) + " alarms due - since " + since_text;
+        banner.meta_text = std::to_string(count) + " alarms due · since " + since_text;
         banner.title_text = "Open Todos for more";
     }
     bool changed = false;

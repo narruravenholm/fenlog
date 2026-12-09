@@ -327,7 +327,8 @@ bool ExitActiveControl()
     bool left_archive = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        exited = s_coordinator.ExitItemList();
+        // Flat timeline (design): rows are never "entered", so back leaves the page.
+        exited = false;
         if (!exited && s_coordinator.view_mode() == TodosPageViewMode::kArchived) {
             s_coordinator.ToggleArchiveView();
             exited = left_archive = true;
@@ -369,13 +370,12 @@ bool ShowInfoModal()
         s_item_actions.clear();
         modal.title_text = "How Todos work";
         modal.body_text =
-            "- Say a day or time while recording (\"tomorrow at 9\") and the todo lands on "
-            "that day with an alarm.\n"
-            "- Todos without a day wait under Unsorted.\n"
-            "- Open todos carry over to Today until done.\n"
-            "- Say \"quiet\" for an alarm without sound.\n"
-            "- Done todos move to the Archive after a day; the Archive deletes them for good "
-            "after " + std::to_string(recording_archive_service::GetArchiveKeepDays()) + " days.";
+            "- Say the day: \"tomorrow buy milk and vacuum\" = 2 todos for tomorrow.\n"
+            "- Say \"remind me at 2 pm\" = alarm. Say \"quiet\" for no sound.\n"
+            "- Loud or quiet per todo. Alarm on/off anytime in the todo popup.\n"
+            "- No day found -> Unsorted. Open it and set the day by voice.\n"
+            "- Done = grey. Archived after 1 day, deleted for good after " +
+            std::to_string(recording_archive_service::GetArchiveKeepDays()) + " days.";
         AddAction(&modal, "Got it", ItemAction::kClose);
         SetPendingLocked(PendingModal::kInfo);
     }

@@ -8,6 +8,28 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Changed
+
+- Design fidelity pass (1:1 to the Fenlog design canvas): new 14/16/18/21 px
+  fonts, Notes cards with tag chips and suggested-tag style, Todos rail with
+  times and bells, Shopping categories, Home rows with alarm bell, Settings as
+  a card list with values and toggles, action/info popups (bullets + "Got it"),
+  and the "Type on phone" screen and phone page.
+- Lists scroll with the selection; focus moves straight from the list into
+  the footer (no separate group level).
+- Recording routing: inside Notes, Todos or Shopping a take is saved there
+  (the AI moves it only when it clearly belongs elsewhere); on Home a
+  "Save to" popup asks; elsewhere the AI decides.
+- Archive settings moved from the Settings list into Features.
+
+### Fixed
+
+- "+ Add by voice" no longer turns every later recording into a topic: it
+  only applies to a take started within a minute.
+- Todos filed by the AI after transcription now get their day and alarm from
+  the transcript (they all landed in Unsorted before).
+- Line breaks in popup texts are honoured (info texts were cut and garbled).
+
 ### Added
 
 - First setup screen ("Set up Fenlog") while nothing is configured: join the

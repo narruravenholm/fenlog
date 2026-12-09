@@ -2,751 +2,606 @@
 
 #include <algorithm>
 #include <string>
-#include <utility>
+#include <vector>
 
+#include "asset_manifest.h"
 #include "asset_types.h"
+#include "drawn_icons.h"
+#include "project_assets.h"
 #include "render_utils.h"
+
+// Fenlog Design master timelines (boards S20 Notes, S24 Todos, S95 Shopping, S29 Archive).
+// Every group is always expanded; focus is a flat walk over the item rows (the selected row is
+// highlighted grey, design "focus = fill on the item"). The list scrolls so the selected row stays
+// above the content cut, with a white fade + down chevron and a right-hand scrollbar when cut.
+// Coordinates below are the design's absolute ones, expressed relative to the timeline origin
+// (x = 16 = side margin).
 
 namespace epaper_ui {
 namespace {
 
-int ClampIndex(int index, int count)
-{
-    return index >= 0 && index < count ? index : -1;
-}
+constexpr uint8_t kBlack = design::color::kBlack;
+constexpr uint8_t kWhite = design::color::kWhite;
+constexpr uint8_t kGrey = design::color::kSurfaceRaised;     // #BFBFBF
+constexpr uint8_t kGreyText = design::color::kTextSecondary;  // #7F7F7F
 
-int ResolveWidth(int canvas_width, int origin_x, const TimelineListStyle& style)
-{
-    if (style.width > 0) {
-        return style.width;
-    }
-    return std::max(0, canvas_width - origin_x);
-}
+// Day chip: black pill, Body 22/600 white, 36 high, 12 px side padding.
+constexpr int kChipHeight = 36;
+constexpr int kChipPadding = 12;
+constexpr auto kChipRole = design::TypographyRole::kBody;
 
-int ResolveHeight(int canvas_height, int origin_y, const TimelineListStyle& style)
-{
-    if (style.height > 0) {
-        return style.height;
-    }
-    return std::max(0, canvas_height - origin_y);
-}
+// Notes card (S20).
+constexpr int kNoteCardHeight = 104;
+constexpr int kNoteCardGap = 8;
+constexpr int kNoteCardX = 16;  // 32 absolute
+constexpr int kNoteRailX = 8;   // 24 absolute
+constexpr auto kNoteTagRole = design::TypographyRole::kText16Bold;
+constexpr auto kNoteBodyRole = design::TypographyRole::kText21;
 
-int ScrollbarReservedWidth(const TimelineListStyle& style)
-{
-    const int scrollbar_width = ClampPositive(style.scrollbar_width);
-    if (scrollbar_width <= 0) {
-        return 0;
-    }
-    return scrollbar_width + ClampPositive(style.scrollbar_gap);
-}
+// Todo row (S24).
+constexpr int kTodoRowHeight = 52;
+constexpr int kTodoRailX = 76;   // 92 absolute
+constexpr int kTodoCheckX = 90;  // 106 absolute
+constexpr int kTodoTextX = 132;  // 148 absolute
+constexpr int kTodoCheckSize = 32;
+constexpr auto kTodoTextRole = design::TypographyRole::kText21Bold;
+constexpr auto kTodoDoneRole = design::TypographyRole::kText21;
+constexpr auto kTodoTimeRole = design::TypographyRole::kText18Bold;
 
-int ContentWidth(int total_width, const TimelineListStyle& style)
-{
-    return std::max(0, total_width - ScrollbarReservedWidth(style));
-}
+// Shopping row (S95) and archive row (S29).
+constexpr int kShopRowHeight = 52;
+constexpr int kShopCheckSize = 36;
+constexpr auto kSectionRole = design::TypographyRole::kText14Bold;
+constexpr auto kShopTextRole = design::TypographyRole::kText21;
+constexpr int kArchiveRowHeight = 72;
 
-UiRect GroupScrollbarBounds(int right_edge, int top, int height, const TimelineListStyle& style)
-{
-    const int scrollbar_width = ClampPositive(style.scrollbar_width);
-    if (height <= 0 || scrollbar_width <= 0) {
-        return {right_edge, top, 0, 0};
-    }
-    return {right_edge - scrollbar_width, top, scrollbar_width, height};
-}
+constexpr int kGroupGap = 12;
+constexpr int kScrollbarWidth = 4;
 
-UiRect ExpandRect(const UiRect& rect, int pad)
-{
-    return {rect.x - pad, rect.y - pad, rect.width + (2 * pad), rect.height + (2 * pad)};
-}
+enum class BlockKind : uint8_t { kChip, kSection, kItem, kEmpty };
 
-UiRect InsetRect(const UiRect& rect, int inset)
-{
-    return {rect.x + inset, rect.y + inset, std::max(0, rect.width - (2 * inset)),
-            std::max(0, rect.height - (2 * inset))};
-}
-
-int FocusPadding(const TimelineListStyle& style)
-{
-    return ClampPositive(style.focus_ring_thickness) + ClampPositive(style.focus_gap);
-}
-
-int LabelCornerRadius(const TimelineListStyle& style)
-{
-    return ClampPositive(style.label_corner_radius);
-}
-
-int MaxGroupBodyHeight(int timeline_height, int label_height, const TimelineListStyle& style)
-{
-    const int percent = std::clamp(style.max_group_height_percent, 0, 100);
-    const int max_group_height = (timeline_height * percent) / 100;
-    return std::max(0, max_group_height - label_height);
-}
-
-int MeasureItemHeight(const ListItemState& item_state, int width, const TimelineListStyle& style)
-{
-    if (width <= 0) {
-        return 0;
-    }
-    ListItemStyle item_style = style.item;
-    item_style.width = width;
-    return std::max(1, ListItemBounds(width, 0, 0, item_state, item_style).height);
-}
-
-int StickyFooterHeight(const TimelineListStyle& style)
-{
-    return LineHeight(style.sticky_footer_role) +
-           (2 * ClampPositive(style.sticky_footer_vertical_padding));
-}
-
-UiRect MeasureLabelChip(int origin_x, int origin_y, const std::string& label_text,
-                        const TimelineListStyle& style)
-{
-    if (label_text.empty()) {
-        return {origin_x, origin_y, 0, 0};
-    }
-    const int horizontal_padding = ClampPositive(style.label_horizontal_padding);
-    const int vertical_padding = ClampPositive(style.label_vertical_padding);
-    return {origin_x, origin_y,
-            MeasureText(style.label_role, label_text) + (2 * horizontal_padding),
-            LineHeight(style.label_role) + (2 * vertical_padding)};
-}
-
-UiRect MeasureLabelOuterBounds(int origin_x, int origin_y, const std::string& label_text,
-                               const TimelineListStyle& style)
-{
-    const UiRect chip = MeasureLabelChip(origin_x, origin_y, label_text, style);
-    const int border = ClampPositive(style.label_border_thickness);
-    return {chip.x - border, chip.y - border, chip.width + (2 * border), chip.height + (2 * border)};
-}
-
-std::string BuildStickyFooterText(const TimelineListState& state, int group_index, int item_count)
-{
-    if (item_count <= 0) {
-        return {};
-    }
-    const std::string label = state.item_label_plural.empty() ? "Notes" : state.item_label_plural;
-    const bool active_group =
-        group_index == ClampIndex(state.active_group_index, static_cast<int>(state.groups.size()));
-    const int selected_item_index = ClampIndex(state.selected_item_index, item_count);
-    if (active_group && selected_item_index >= 0) {
-        return std::to_string(selected_item_index + 1) + "/" + std::to_string(item_count) + " " +
-               label;
-    }
-    return std::to_string(item_count) + " " + label;
-}
-
-int CenterX(int container_left, int container_width, int item_width)
-{
-    return container_left + std::max(0, (container_width - item_width) / 2);
-}
-
-int CenterY(int container_top, int container_height, int item_height)
-{
-    return container_top + std::max(0, (container_height - item_height) / 2);
-}
-
-bool HasActiveList(const TimelineListState& state)
-{
-    return ClampIndex(state.active_group_index, static_cast<int>(state.groups.size())) >= 0;
-}
-
-uint8_t ResolveFocusRingColor(const TimelineListState& state, const TimelineListStyle& style)
-{
-    return HasActiveList(state) ? style.active_focus_ring_color : style.inactive_focus_ring_color;
-}
-
-int ExpandedGroupIndex(const TimelineListState& state)
-{
-    const int group_count = static_cast<int>(state.groups.size());
-    const int active_group_index = ClampIndex(state.active_group_index, group_count);
-    if (active_group_index >= 0) {
-        return active_group_index;
-    }
-    const int focused_group_index = ClampIndex(state.focused_group_index, group_count);
-    if (focused_group_index >= 0) {
-        return focused_group_index;
-    }
-    const int visible_group_index = ClampIndex(state.visible_group_index, group_count);
-    if (visible_group_index >= 0) {
-        return visible_group_index;
-    }
-    return group_count > 0 ? 0 : -1;
-}
-
-std::pair<int, int> VisibleItemRange(const TimelineGroupState& group, int width,
-                                     int available_height, int selected_item_index,
-                                     bool list_active, const TimelineListStyle& style)
-{
-    const int item_count = static_cast<int>(group.items.size());
-    if (item_count <= 0 || width <= 0 || available_height <= 0) {
-        return {0, 0};
-    }
-
-    auto fit_range_from = [&](int start_index) {
-        int end_index = start_index;
-        int used_height = 0;
-        while (end_index < item_count) {
-            const int item_height =
-                MeasureItemHeight(group.items[static_cast<size_t>(end_index)], width, style);
-            if (used_height + item_height > available_height) {
-                break;
-            }
-            used_height += item_height;
-            ++end_index;
-            if (used_height >= available_height) {
-                break;
-            }
-        }
-        return std::pair<int, int>{start_index, end_index};
-    };
-
-    if (!list_active) {
-        return fit_range_from(0);
-    }
-
-    const int selected_index = ClampIndex(selected_item_index, item_count);
-    if (selected_index < 0) {
-        return fit_range_from(0);
-    }
-
-    int first_visible = selected_index;
-    while (first_visible > 0) {
-        const auto candidate = fit_range_from(first_visible - 1);
-        if (selected_index < candidate.first || selected_index >= candidate.second) {
-            break;
-        }
-        first_visible = candidate.first;
-    }
-    return fit_range_from(first_visible);
-}
-
-struct TimelineGroupViewportLayout {
-    int line_x = 0;
-    int item_x = 0;
-    int item_width = 0;
-    int available_body_height = 0;
-    int available_items_height = 0;
-    int sticky_footer_height = 0;
-    std::string sticky_footer_text = {};
-    int first_visible_item = 0;
-    int end_visible_item = 0;
-    bool has_scrollbar = false;
+struct Block {
+    BlockKind kind = BlockKind::kItem;
+    int group = -1;
+    int item = -1;
+    int y = 0;  // virtual, relative to the list top
+    int height = 0;
 };
 
-TimelineGroupViewportLayout BuildGroupViewportLayout(const TimelineListState& state,
-                                                     const TimelineGroupState& group,
-                                                     int group_index, int origin_x, int origin_y,
-                                                     int total_width, int viewport_bottom,
-                                                     int timeline_height, int label_height,
-                                                     bool group_active,
-                                                     const TimelineListStyle& style)
+bool IsSelected(const TimelineListState& state, int group, int item)
 {
-    TimelineGroupViewportLayout layout = {};
-    layout.line_x = origin_x + ClampPositive(style.line_indent);
-    layout.item_x = layout.line_x + ClampPositive(style.item_indent);
-
-    const int full_item_width = std::max(0, (origin_x + total_width) - layout.item_x);
-    layout.available_body_height = std::min(std::max(0, viewport_bottom - origin_y),
-                                            MaxGroupBodyHeight(timeline_height, label_height, style));
-
-    const std::string base_sticky_footer_text =
-        BuildStickyFooterText(state, group_index, static_cast<int>(group.items.size()));
-
-    auto solve = [&](int candidate_width) {
-        TimelineGroupViewportLayout candidate = layout;
-        candidate.item_width = candidate_width;
-        candidate.sticky_footer_text = base_sticky_footer_text;
-        candidate.sticky_footer_height =
-            candidate.sticky_footer_text.empty() ? 0 : StickyFooterHeight(style);
-        candidate.available_items_height =
-            std::max(0, candidate.available_body_height - candidate.sticky_footer_height);
-        std::tie(candidate.first_visible_item, candidate.end_visible_item) =
-            VisibleItemRange(group, candidate.item_width, candidate.available_items_height,
-                             state.selected_item_index, group_active, style);
-        if (candidate.end_visible_item <= candidate.first_visible_item &&
-            candidate.sticky_footer_height > 0) {
-            candidate.sticky_footer_text.clear();
-            candidate.sticky_footer_height = 0;
-            candidate.available_items_height = candidate.available_body_height;
-            std::tie(candidate.first_visible_item, candidate.end_visible_item) =
-                VisibleItemRange(group, candidate.item_width, candidate.available_items_height,
-                                 state.selected_item_index, group_active, style);
-        }
-        return candidate;
-    };
-
-    layout = solve(full_item_width);
-    const bool overflow = layout.first_visible_item > 0 ||
-                          layout.end_visible_item < static_cast<int>(group.items.size());
-    if (overflow) {
-        layout = solve(ContentWidth(full_item_width, style));
-        layout.has_scrollbar = layout.first_visible_item > 0 ||
-                               layout.end_visible_item < static_cast<int>(group.items.size());
-    }
-    return layout;
+    return state.active_group_index == group && state.selected_item_index == item;
 }
 
-struct VisibleGroupRangeResult {
-    int first = 0;
-    int end = 0;
-    bool target_group_has_visible_body = false;
-};
-
-VisibleGroupRangeResult VisibleGroupRange(int canvas_width, int canvas_height,
-                                          const TimelineListState& state, int origin_x, int origin_y,
-                                          const TimelineListStyle& style)
+int ItemHeight(TimelineVariant variant)
 {
-    const int group_count = static_cast<int>(state.groups.size());
-    if (group_count <= 0) {
-        return {0, 0};
+    switch (variant) {
+        case TimelineVariant::kTodos:
+            return kTodoRowHeight;
+        case TimelineVariant::kShopping:
+            return kShopRowHeight;
+        case TimelineVariant::kArchive:
+            return kArchiveRowHeight;
+        case TimelineVariant::kNotes:
+        default:
+            return kNoteCardHeight + kNoteCardGap;
     }
-    const int max_height = ResolveHeight(canvas_height, origin_y, style);
-    if (max_height <= 0) {
-        return {0, 0};
-    }
-    const int width = ResolveWidth(canvas_width, origin_x, style);
-    const bool list_active = HasActiveList(state);
-
-    int anchor = ClampIndex(state.visible_group_index, group_count);
-    if (anchor < 0) {
-        anchor = ExpandedGroupIndex(state);
-    }
-    if (anchor < 0) {
-        anchor = 0;
-    }
-    const int target_group_index = ExpandedGroupIndex(state);
-
-    auto fit_range_from = [&](int start_index) {
-        start_index = std::clamp(start_index, 0, group_count - 1);
-        const int viewport_bottom = origin_y + max_height;
-        const int group_gap = ClampPositive(style.group_gap);
-        int cursor_y = origin_y;
-        int end_index = start_index;
-        bool target_group_has_visible_body = false;
-
-        for (int group_index = start_index; group_index < group_count; ++group_index) {
-            if (cursor_y >= viewport_bottom) {
-                break;
-            }
-            const TimelineGroupState& group = state.groups[static_cast<size_t>(group_index)];
-            const UiRect label_outer =
-                MeasureLabelOuterBounds(origin_x, cursor_y, group.label_text, style);
-            if (label_outer.IsEmpty() || label_outer.bottom() > viewport_bottom) {
-                break;
-            }
-            cursor_y = label_outer.bottom();
-
-            const TimelineGroupViewportLayout body_layout = BuildGroupViewportLayout(
-                state, group, group_index, origin_x, cursor_y, width, viewport_bottom, max_height,
-                label_outer.height, list_active && state.active_group_index == group_index, style);
-
-            if (group.items.empty()) {
-                const int body_height = std::max(0, body_layout.available_body_height);
-                if (body_height <= 0) {
-                    break;
-                }
-                if (group_index == target_group_index) {
-                    target_group_has_visible_body = true;
-                }
-                cursor_y += body_height;
-                end_index = group_index + 1;
-                break;
-            }
-
-            const int first_visible_item = body_layout.first_visible_item;
-            const int end_visible_item = body_layout.end_visible_item;
-            const int sticky_footer_height = body_layout.sticky_footer_height;
-            if (end_visible_item <= first_visible_item) {
-                break;
-            }
-
-            const int group_body_bottom = std::min(
-                viewport_bottom, cursor_y + MaxGroupBodyHeight(max_height, label_outer.height, style));
-            int item_cursor_y = cursor_y;
-            for (int item_index = first_visible_item; item_index < end_visible_item; ++item_index) {
-                const int item_height = MeasureItemHeight(
-                    group.items[static_cast<size_t>(item_index)], body_layout.item_width, style);
-                if (item_cursor_y + item_height > group_body_bottom - sticky_footer_height) {
-                    break;
-                }
-                item_cursor_y += item_height;
-                if (item_cursor_y >= group_body_bottom - sticky_footer_height) {
-                    break;
-                }
-            }
-
-            const int rendered_body_height = std::max(0, item_cursor_y - cursor_y);
-            const int line_height = rendered_body_height + sticky_footer_height;
-            if (line_height <= 0) {
-                break;
-            }
-            if (group_index == target_group_index && rendered_body_height > 0) {
-                target_group_has_visible_body = true;
-            }
-            cursor_y += line_height;
-            end_index = group_index + 1;
-            if (group_index < group_count - 1) {
-                cursor_y += group_gap;
-            }
-        }
-        return VisibleGroupRangeResult{start_index, end_index, target_group_has_visible_body};
-    };
-
-    auto visible_range = fit_range_from(anchor);
-    if (target_group_index < 0 ||
-        ((target_group_index >= visible_range.first && target_group_index < visible_range.end) &&
-         visible_range.target_group_has_visible_body)) {
-        return visible_range;
-    }
-
-    if (target_group_index < visible_range.first) {
-        int first_visible = target_group_index;
-        visible_range = fit_range_from(first_visible);
-        while (first_visible > 0) {
-            const auto candidate = fit_range_from(first_visible - 1);
-            if (target_group_index < candidate.first || target_group_index >= candidate.end ||
-                !candidate.target_group_has_visible_body) {
-                break;
-            }
-            first_visible = candidate.first;
-            visible_range = candidate;
-        }
-        return visible_range;
-    }
-
-    int first_visible = visible_range.first;
-    while ((target_group_index >= visible_range.end ||
-            !visible_range.target_group_has_visible_body) &&
-           first_visible < group_count - 1) {
-        ++first_visible;
-        visible_range = fit_range_from(first_visible);
-    }
-    return visible_range;
 }
 
-UiRect GroupScrollThumbBounds(const UiRect& scrollbar, int total_items, int first_visible_item,
-                              int end_visible_item, const TimelineListStyle& style)
+bool HasAnyItem(const TimelineListState& state)
 {
-    const int border = ClampPositive(style.scrollbar_border_thickness);
-    const UiRect track_inner = InsetRect(scrollbar, border);
-    if (track_inner.IsEmpty()) {
-        return {scrollbar.x, scrollbar.y, 0, 0};
+    for (const TimelineGroupState& group : state.groups) {
+        if (!group.items.empty()) {
+            return true;
+        }
     }
-    const int visible_items = std::max(0, end_visible_item - first_visible_item);
-    if (total_items <= 0 || visible_items <= 0) {
-        return track_inner;
-    }
-    const int thumb_height = std::clamp(
-        (track_inner.height * visible_items + (total_items / 2)) / total_items,
-        std::min(track_inner.height, ClampPositive(style.min_thumb_height)), track_inner.height);
-    const int max_offset = std::max(0, total_items - visible_items);
-    if (max_offset <= 0) {
-        return track_inner;
-    }
-    const int travel = std::max(0, track_inner.height - thumb_height);
-    const int thumb_y =
-        track_inner.y + ((travel * first_visible_item) + (max_offset / 2)) / max_offset;
-    return {track_inner.x, thumb_y, track_inner.width, thumb_height};
+    return false;
 }
 
-// A fully resolved, visible group ready to draw or hit-test. Mirrors the layout walk in followup's
-// TimelineList::Draw so drawing and touch resolution never diverge.
-struct RenderItem {
-    int item_index = 0;
-    UiRect bounds = {};
-    bool selected = false;
-    bool last = false;
-};
-
-struct RenderGroup {
-    int group_index = 0;
-    bool focused = false;
-    bool active = false;
-    UiRect chip = {};
-    int line_x = 0;
-    UiRect line = {};       // rail rect (empty when no body)
-    bool is_empty = false;
-    int item_x = 0;
-    int item_width = 0;
-    int empty_body_top = 0;
-    int empty_body_height = 0;
-    std::vector<RenderItem> items = {};
-    bool has_scrollbar = false;
-    UiRect scrollbar = {};
-    UiRect thumb = {};
-    uint8_t thumb_color = 0;
-    std::string sticky_text = {};
-    UiRect sticky_bounds = {};
-};
-
-std::vector<RenderGroup> ComputeRenderGroups(int canvas_width, int canvas_height,
-                                             int origin_x, int origin_y,
-                                             const TimelineListState& state,
-                                             const TimelineListStyle& style)
+std::vector<Block> BuildBlocks(const TimelineListState& state, int view_height)
 {
-    std::vector<RenderGroup> rendered;
-    const int width = ResolveWidth(canvas_width, origin_x, style);
-    const int max_height = ResolveHeight(canvas_height, origin_y, style);
-    if (width <= 0 || max_height <= 0) {
-        return rendered;
+    std::vector<Block> blocks;
+    const TimelineVariant variant = state.variant;
+    int y = 0;
+    if (!HasAnyItem(state)) {
+        if (variant != TimelineVariant::kShopping && variant != TimelineVariant::kArchive &&
+            !state.groups.empty()) {
+            blocks.push_back({BlockKind::kChip, 0, -1, 0, kChipHeight});
+            y = kChipHeight + kGroupGap;
+        }
+        blocks.push_back({BlockKind::kEmpty, -1, -1, y, std::max(0, view_height - y)});
+        return blocks;
     }
-
-    const int group_count = static_cast<int>(state.groups.size());
-    const int group_gap = ClampPositive(style.group_gap);
-    const bool list_active = HasActiveList(state);
-    const VisibleGroupRangeResult visible_group_range =
-        VisibleGroupRange(canvas_width, canvas_height, state, origin_x, origin_y, style);
-    const int viewport_bottom = origin_y + max_height;
-
-    int cursor_y = origin_y;
-    for (int group_index = visible_group_range.first; group_index < visible_group_range.end;
-         ++group_index) {
-        if (cursor_y >= viewport_bottom) {
-            break;
-        }
-        const TimelineGroupState& group = state.groups[static_cast<size_t>(group_index)];
-        const bool group_focused =
-            group_index == ClampIndex(state.focused_group_index, group_count) ||
-            group_index == ClampIndex(state.active_group_index, group_count);
-        const UiRect label_outer =
-            MeasureLabelOuterBounds(origin_x, cursor_y, group.label_text, style);
-        if (label_outer.IsEmpty() || label_outer.bottom() > viewport_bottom) {
-            break;
-        }
-
-        RenderGroup render = {};
-        render.group_index = group_index;
-        render.focused = group_focused;
-        render.active = list_active && state.active_group_index == group_index;
-        render.chip = MeasureLabelChip(origin_x, cursor_y, group.label_text, style);
-        cursor_y = label_outer.bottom();
-
-        const TimelineGroupViewportLayout body_layout = BuildGroupViewportLayout(
-            state, group, group_index, origin_x, cursor_y, width, viewport_bottom, max_height,
-            label_outer.height, render.active, style);
-        const int group_body_bottom =
-            std::min(viewport_bottom, cursor_y + MaxGroupBodyHeight(max_height, label_outer.height, style));
-        render.line_x = body_layout.line_x;
-        render.item_x = body_layout.item_x;
-        render.item_width = body_layout.item_width;
-
+    for (size_t g = 0; g < state.groups.size(); ++g) {
+        const TimelineGroupState& group = state.groups[g];
         if (group.items.empty()) {
-            const int body_height = std::max(0, body_layout.available_body_height);
-            if (body_height > 0) {
-                render.is_empty = true;
-                render.empty_body_top = cursor_y;
-                render.empty_body_height = body_height;
-                render.line = {body_layout.line_x, cursor_y,
-                               std::max(1, ClampPositive(style.line_thickness)), body_height};
-            }
-            rendered.push_back(std::move(render));
-            break;
+            continue;
         }
-
-        const int first_visible_item = body_layout.first_visible_item;
-        const int end_visible_item = body_layout.end_visible_item;
-        const int sticky_footer_height = body_layout.sticky_footer_height;
-        if (end_visible_item <= first_visible_item) {
-            break;
-        }
-
-        int item_cursor_y = cursor_y;
-        for (int item_index = first_visible_item; item_index < end_visible_item; ++item_index) {
-            ListItemState item_state = group.items[static_cast<size_t>(item_index)];
-            const bool selected = render.active && item_index == state.selected_item_index;
-            item_state.selected = selected;
-            const int item_height = MeasureItemHeight(item_state, body_layout.item_width, style);
-            if (item_cursor_y + item_height > group_body_bottom - sticky_footer_height) {
+        const int gi = static_cast<int>(g);
+        switch (variant) {
+            case TimelineVariant::kShopping:
+                blocks.push_back({BlockKind::kSection, gi, -1, y, 22});
+                y += 22;
                 break;
-            }
-            RenderItem render_item = {};
-            render_item.item_index = item_index;
-            render_item.bounds = {body_layout.item_x, item_cursor_y, body_layout.item_width,
-                                  item_height};
-            render_item.selected = selected;
-            render_item.last = item_index == static_cast<int>(group.items.size()) - 1;
-            render.items.push_back(render_item);
-            item_cursor_y += item_height;
-            if (item_cursor_y >= group_body_bottom - sticky_footer_height) {
+            case TimelineVariant::kArchive:
                 break;
-            }
+            case TimelineVariant::kTodos:
+                blocks.push_back({BlockKind::kChip, gi, -1, y, kChipHeight});
+                y += kChipHeight + 8;
+                break;
+            case TimelineVariant::kNotes:
+            default:
+                blocks.push_back({BlockKind::kChip, gi, -1, y, kChipHeight});
+                y += kChipHeight + kGroupGap;
+                break;
         }
-
-        const int rendered_body_height = std::max(0, item_cursor_y - cursor_y);
-        const int line_height = rendered_body_height + sticky_footer_height;
-        if (line_height > 0) {
-            render.line = {body_layout.line_x, cursor_y,
-                           std::max(1, ClampPositive(style.line_thickness)), line_height};
+        for (size_t i = 0; i < group.items.size(); ++i) {
+            const int h = ItemHeight(variant);
+            blocks.push_back({BlockKind::kItem, gi, static_cast<int>(i), y, h});
+            y += h;
         }
-        if (body_layout.has_scrollbar && line_height > 0) {
-            render.has_scrollbar = true;
-            render.scrollbar = GroupScrollbarBounds(origin_x + width, cursor_y, line_height, style);
-            render.thumb = GroupScrollThumbBounds(render.scrollbar,
-                                                  static_cast<int>(group.items.size()),
-                                                  first_visible_item, end_visible_item, style);
-            render.thumb_color = style.scrollbar_inactive_color;
-            if (render.active) {
-                render.thumb_color = style.scrollbar_focused_color;
-            } else if (group_focused) {
-                render.thumb_color = style.scrollbar_disabled_focused_color;
-            }
+        if (variant == TimelineVariant::kNotes) {
+            y += kGroupGap - kNoteCardGap + 8;  // card gap already added; 20 to the next chip
+        } else if (variant != TimelineVariant::kArchive) {
+            y += kGroupGap;
         }
-        if (!body_layout.sticky_footer_text.empty() && sticky_footer_height > 0) {
-            render.sticky_text = body_layout.sticky_footer_text;
-            render.sticky_bounds = {body_layout.item_x, cursor_y + rendered_body_height,
-                                    body_layout.item_width, sticky_footer_height};
-        }
-        rendered.push_back(std::move(render));
-        cursor_y = cursor_y + line_height + group_gap;
     }
-    return rendered;
+    return blocks;
+}
+
+int ContentHeight(const std::vector<Block>& blocks)
+{
+    int bottom = 0;
+    for (const Block& block : blocks) {
+        bottom = std::max(bottom, block.y + block.height);
+    }
+    return bottom;
+}
+
+// Smallest block-aligned offset that keeps the selected row (plus its chip when it is the first
+// row of a group) fully inside the viewport.
+int ScrollOffset(const TimelineListState& state, const std::vector<Block>& blocks, int view_height)
+{
+    int selected = -1;
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        if (blocks[i].kind == BlockKind::kItem &&
+            IsSelected(state, blocks[i].group, blocks[i].item)) {
+            selected = static_cast<int>(i);
+            break;
+        }
+    }
+    if (selected < 0) {
+        return 0;
+    }
+    int visible_bottom = blocks[selected].y + blocks[selected].height;
+    if (state.variant == TimelineVariant::kNotes) {
+        visible_bottom -= kNoteCardGap;
+    }
+    if (visible_bottom <= view_height) {
+        return 0;
+    }
+    int top = blocks[selected].y;
+    if (selected > 0 && blocks[selected - 1].kind != BlockKind::kItem) {
+        top = blocks[selected - 1].y;
+    }
+    for (const Block& block : blocks) {
+        if (block.y > top) {
+            break;
+        }
+        if (visible_bottom - block.y <= view_height) {
+            return block.y;
+        }
+    }
+    return top;
+}
+
+using Fb = uint8_t*;
+
+struct Canvas {
+    Fb fb;
+    int raw_width;
+    int raw_height;
+    int portrait_width;
+    int portrait_height;
+    int clip_top;
+    int clip_bottom;
+
+    bool Visible(int y, int h) const { return y >= clip_top && y + h <= clip_bottom; }
+    void Fill(const UiRect& r, uint8_t tone) const
+    {
+        FillPortraitRect(fb, raw_width, raw_height, portrait_width, portrait_height, r, tone);
+    }
+    void FillRound(const UiRect& r, int radius, uint8_t tone) const
+    {
+        FillRoundedPortraitRect(fb, raw_width, raw_height, portrait_width, portrait_height, r,
+                                radius, tone);
+    }
+    void Border(const UiRect& r, int radius, int thickness, uint8_t tone) const
+    {
+        DrawRoundedPortraitBorder(fb, raw_width, raw_height, portrait_width, portrait_height, r,
+                                  radius, thickness, tone);
+    }
+    void Text(int x, int y, std::string_view text, design::TypographyRole role, uint8_t tone) const
+    {
+        DrawTypographyText(fb, raw_width, raw_height, portrait_width, portrait_height, x, y, text,
+                           role, tone);
+    }
+    // Text with a 2 px white outline, for black text on the grey selected fill.
+    void OutlinedText(int x, int y, std::string_view text, design::TypographyRole role) const
+    {
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dx = -2; dx <= 2; ++dx) {
+                if ((dx != 0 || dy != 0) && (dx * dx + dy * dy) <= 5) {
+                    Text(x + dx, y + dy, text, role, kWhite);
+                }
+            }
+        }
+        Text(x, y, text, role, kBlack);
+    }
+    void Icon(const UiRect& dest, const EmbeddedImageAsset* asset, uint8_t tone) const
+    {
+        if (asset == nullptr) {
+            return;
+        }
+        if (asset->width == dest.width && asset->height == dest.height) {
+            DrawPortraitMonoAsset(fb, raw_width, raw_height, portrait_width, portrait_height,
+                                  dest.x, dest.y, asset, tone);
+        } else {
+            DrawScaledPortraitMonoAsset(fb, raw_width, raw_height, portrait_width,
+                                        portrait_height, dest, asset, tone);
+        }
+    }
+};
+
+void DrawDashedBorder(const Canvas& c, const UiRect& r, int thickness, uint8_t tone)
+{
+    constexpr int kDash = 6;
+    for (int x = r.x; x < r.right(); x += 2 * kDash) {
+        const int w = std::min(kDash, r.right() - x);
+        c.Fill({x, r.y, w, thickness}, tone);
+        c.Fill({x, r.bottom() - thickness, w, thickness}, tone);
+    }
+    for (int y = r.y; y < r.bottom(); y += 2 * kDash) {
+        const int h = std::min(kDash, r.bottom() - y);
+        c.Fill({r.x, y, thickness, h}, tone);
+        c.Fill({r.right() - thickness, y, thickness, h}, tone);
+    }
+}
+
+void DrawStrike(const Canvas& c, int x, int y, std::string_view text, design::TypographyRole role,
+                uint8_t tone)
+{
+    const int w = MeasureText(role, text);
+    c.Fill({x, y + (LineHeight(role) / 2), w, 2}, tone);
+}
+
+std::vector<std::string> ClampLines(design::TypographyRole role, const std::string& text,
+                                    int width, size_t max_lines)
+{
+    std::vector<std::string> lines = WrapTextToWidth(role, text, width);
+    if (lines.size() > max_lines) {
+        std::string rest;
+        for (size_t i = max_lines - 1; i < lines.size(); ++i) {
+            rest += (rest.empty() ? "" : " ") + lines[i];
+        }
+        lines.resize(max_lines);
+        const std::string fitted = FitLabelText(role, rest, width);
+        lines.back() = fitted.size() < rest.size() ? fitted : rest;
+    }
+    for (std::string& line : lines) {
+        if (MeasureText(role, line) > width) {
+            line = FitLabelText(role, line, width);
+        }
+    }
+    return lines;
+}
+
+const EmbeddedImageAsset* CheckboxAsset(bool checked)
+{
+    return project_assets::GetIcon(checked ? EmbeddedIconId::kCheckboxChecked
+                                           : EmbeddedIconId::kCheckboxUnchecked);
+}
+
+void DrawChip(const Canvas& c, int x, int y, const std::string& label)
+{
+    const int w = MeasureText(kChipRole, label) + (2 * kChipPadding);
+    c.FillRound({x, y, w, kChipHeight}, design::layout::kCornerRadius, kBlack);
+    c.Text(x + kChipPadding, y + (kChipHeight - LineHeight(kChipRole)) / 2, label, kChipRole,
+           kWhite);
+}
+
+void DrawNoteCard(const Canvas& c, int ox, int y, const ListItemState& item, bool selected)
+{
+    const UiRect card = {ox + kNoteCardX, y, 432, kNoteCardHeight};
+    const bool suggested = item.header.tag_suggested;
+    if (selected) {
+        c.FillRound(card, design::layout::kCornerRadius, kGrey);
+    }
+    if (suggested) {
+        DrawDashedBorder(c, card, 2, kGreyText);
+    }
+    const int tx = card.x + 12;
+    // Design S20: a suggested tag sits lower in its dashed card (tag +20, text +58).
+    const int ty = y + (suggested ? 20 : 7);
+    if (!item.header.tag_text.empty()) {
+        const int text_w = MeasureText(kNoteTagRole, item.header.tag_text);
+        const int icon_w = suggested ? 24 : 0;
+        const UiRect tag = {tx, ty, text_w + 24 + icon_w, 30};
+        c.FillRound(tag, design::layout::kCornerRadius, kWhite);
+        if (suggested) {
+            DrawDashedBorder(c, tag, 2, kBlack);
+            c.Icon({tx + 6, ty + 4, 22, 22}, drawn_icons::Get(DrawnIconId::kSparkles), kBlack);
+            c.Text(tag.right() + 10, ty + 6, "new tag", design::TypographyRole::kText16Bold,
+                   kGreyText);
+        } else {
+            c.Border(tag, design::layout::kCornerRadius, 2, kBlack);
+        }
+        c.Text(tx + 12 + icon_w, ty + 5, item.header.tag_text, kNoteTagRole, kBlack);
+    } else {
+        c.Text(tx, ty + 5, item.header.time_text, design::TypographyRole::kText16Bold, kGreyText);
+    }
+    if (item.header.tag_icon_asset != nullptr) {
+        c.Icon({card.right() - 36, ty, 28, 28}, item.header.tag_icon_asset, kBlack);
+    }
+    const std::vector<std::string> lines = ClampLines(kNoteBodyRole, item.body_text, 410, 2);
+    int line_y = ty + 38;
+    for (const std::string& line : lines) {
+        if (selected) {
+            c.OutlinedText(tx, line_y, line, kNoteBodyRole);
+        } else {
+            c.Text(tx, line_y, line, kNoteBodyRole, kBlack);
+        }
+        line_y += LineHeight(kNoteBodyRole);
+    }
+}
+
+void DrawTodoRow(const Canvas& c, int ox, int y, const ListItemState& item, bool selected)
+{
+    const bool done = item.accessory.checked;
+    const bool alarm = item.header.icon_asset != nullptr;
+    if (selected) {
+        c.FillRound({ox + kTodoCheckX - 8, y, 448 - (kTodoCheckX - 8), kTodoRowHeight},
+                    design::layout::kCornerRadius, kGrey);
+    }
+    c.Fill({ox + kTodoRailX, y, 2, kTodoRowHeight}, kBlack);
+    if (!item.header.time_text.empty()) {
+        const int w = MeasureText(kTodoTimeRole, item.header.time_text);
+        c.Text(ox + 64 - w, y + 14, item.header.time_text, kTodoTimeRole,
+               alarm ? kBlack : kGreyText);
+    }
+    if (alarm) {
+        c.FillRound({ox + kTodoRailX - 5, y + 20, 12, 12}, 6, kBlack);
+    }
+    const UiRect box = {ox + kTodoCheckX, y + 10, kTodoCheckSize, kTodoCheckSize};
+    if (selected) {
+        c.FillRound({box.x - 2, box.y - 2, box.width + 4, box.height + 4}, 4, kWhite);
+    }
+    c.Icon(box, CheckboxAsset(done), done ? kGreyText : kBlack);
+    const int right_reserve = (alarm ? 36 : 0) + (item.header.tag_icon_asset ? 32 : 0);
+    const int text_w = 448 - kTodoTextX - right_reserve - 8;
+    const auto role = done ? kTodoDoneRole : kTodoTextRole;
+    const std::string text = FitLabelText(role, item.body_text, text_w);
+    const int text_x = ox + kTodoTextX;
+    if (done) {
+        c.Text(text_x, y + 13, text, role, kGreyText);
+        DrawStrike(c, text_x, y + 13, text, role, kGreyText);
+    } else if (selected) {
+        c.OutlinedText(text_x, y + 13, text, role);
+    } else {
+        c.Text(text_x, y + 13, text, role, kBlack);
+    }
+    int icon_x = ox + 420;
+    if (alarm) {
+        c.Icon({icon_x, y + 14, 24, 24}, drawn_icons::Get(DrawnIconId::kBell), kBlack);
+        icon_x -= 30;
+    }
+    if (item.header.tag_icon_asset != nullptr) {
+        c.Icon({icon_x, y + 14, 24, 24}, item.header.tag_icon_asset, kBlack);
+    }
+}
+
+void DrawShopRow(const Canvas& c, int ox, int y, const ListItemState& item, bool selected)
+{
+    const bool done = item.accessory.checked;
+    if (selected) {
+        c.FillRound({ox + 16, y, 432, kShopRowHeight}, design::layout::kCornerRadius, kGrey);
+        c.FillRound({ox + 24, y + 6, 40, 40}, design::layout::kCornerRadius, kWhite);
+    }
+    c.Icon({ox + 26, y + 8, kShopCheckSize, kShopCheckSize}, CheckboxAsset(done),
+           done ? kGreyText : kBlack);
+    const std::string text = FitLabelText(kShopTextRole, item.body_text, 350);
+    if (done) {
+        c.Text(ox + 76, y + 13, text, kShopTextRole, kGreyText);
+        DrawStrike(c, ox + 76, y + 13, text, kShopTextRole, kGreyText);
+    } else if (selected) {
+        c.OutlinedText(ox + 76, y + 13, text, kShopTextRole);
+    } else {
+        c.Text(ox + 76, y + 13, text, kShopTextRole, kBlack);
+    }
+}
+
+void DrawArchiveRow(const Canvas& c, int ox, int y, const ListItemState& item, bool selected)
+{
+    if (selected) {
+        c.FillRound({ox, y, 448, kArchiveRowHeight - 1}, design::layout::kCornerRadius, kGrey);
+    }
+    c.Icon({ox + 8, y + 16, 32, 32}, CheckboxAsset(item.accessory.checked), kBlack);
+    const std::string text = FitLabelText(kShopTextRole, item.body_text, 390);
+    if (selected) {
+        c.OutlinedText(ox + 52, y + 12, text, kShopTextRole);
+    } else {
+        c.Text(ox + 52, y + 12, text, kShopTextRole, kGreyText);
+        DrawStrike(c, ox + 52, y + 12, text, kShopTextRole, kGreyText);
+    }
+    c.Text(ox + 52, y + 40, item.header.time_text, design::TypographyRole::kText16,
+           selected ? kBlack : kGreyText);
+    c.Fill({ox, y + kArchiveRowHeight - 1, 448, 1}, kGrey);
+}
+
+std::string UpperCase(std::string text)
+{
+    for (char& ch : text) {
+        if (ch >= 'a' && ch <= 'z') {
+            ch = static_cast<char>(ch - 'a' + 'A');
+        }
+    }
+    return text;
 }
 
 }  // namespace
 
-TimelineLayout BuildTimelineLayout(int portrait_width, int portrait_height, int origin_x,
-                                   int origin_y, const TimelineListState& state,
+TimelineLayout BuildTimelineLayout(int portrait_width,
+                                   int portrait_height,
+                                   int origin_x,
+                                   int origin_y,
+                                   const TimelineListState& state,
                                    const TimelineListStyle& style)
 {
+    (void)portrait_width;
+    const int view_height =
+        style.height > 0 ? style.height : std::max(0, portrait_height - origin_y);
+    const std::vector<Block> blocks = BuildBlocks(state, view_height);
+    const int offset = ScrollOffset(state, blocks, view_height);
     TimelineLayout layout = {};
-    const std::vector<RenderGroup> rendered =
-        ComputeRenderGroups(portrait_width, portrait_height, origin_x, origin_y, state, style);
-    layout.groups.reserve(rendered.size());
-    for (const RenderGroup& render : rendered) {
-        TimelineGroupHit hit = {};
-        hit.group_index = render.group_index;
-        hit.focused = render.focused;
-        hit.active = render.active;
-        hit.chip_bounds = render.chip;
-        hit.items.reserve(render.items.size());
-        for (const RenderItem& item : render.items) {
-            hit.items.push_back({item.item_index, item.bounds});
+    for (const Block& block : blocks) {
+        const int y = origin_y + block.y - offset;
+        if (block.y - offset < 0 || block.y - offset + block.height > view_height) {
+            continue;
         }
-        layout.groups.push_back(std::move(hit));
+        if (block.kind == BlockKind::kChip || block.kind == BlockKind::kSection) {
+            TimelineGroupHit hit = {};
+            hit.group_index = block.group;
+            hit.focused = block.group == state.focused_group_index;
+            hit.active = block.group == state.active_group_index;
+            hit.chip_bounds = {origin_x, y, 120, block.height};
+            layout.groups.push_back(hit);
+        } else if (block.kind == BlockKind::kItem) {
+            if (layout.groups.empty() || layout.groups.back().group_index != block.group) {
+                TimelineGroupHit hit = {};
+                hit.group_index = block.group;
+                layout.groups.push_back(hit);
+            }
+            layout.groups.back().items.push_back({block.item, {origin_x, y, 448, block.height}});
+        }
     }
     return layout;
 }
 
-void DrawTimelineList(uint8_t* framebuffer, int raw_width, int raw_height, int portrait_width,
-                      int portrait_height, int origin_x, int origin_y,
-                      const TimelineListState& state, const TimelineListStyle& style)
+void DrawTimelineList(uint8_t* framebuffer,
+                      int raw_width,
+                      int raw_height,
+                      int portrait_width,
+                      int portrait_height,
+                      int origin_x,
+                      int origin_y,
+                      const TimelineListState& state,
+                      const TimelineListStyle& style)
 {
-    const std::vector<RenderGroup> rendered =
-        ComputeRenderGroups(portrait_width, portrait_height, origin_x, origin_y, state, style);
+    if (framebuffer == nullptr) {
+        return;
+    }
+    const int view_height =
+        style.height > 0 ? style.height : std::max(0, portrait_height - origin_y);
+    const std::vector<Block> blocks = BuildBlocks(state, view_height);
+    const int offset = ScrollOffset(state, blocks, view_height);
+    const int content_height = ContentHeight(blocks);
+    const Canvas c = {framebuffer,  raw_width, raw_height, portrait_width, portrait_height,
+                      origin_y,     origin_y + view_height};
+    const int ox = origin_x;
 
-    for (const RenderGroup& render : rendered) {
-        // Focus ring behind the chip.
-        if (render.focused && !render.chip.IsEmpty()) {
-            const UiRect focus_bounds = ExpandRect(render.chip, FocusPadding(style));
-            const UiRect focus_gap_bounds = ExpandRect(render.chip, ClampPositive(style.focus_gap));
-            const int chip_radius = LabelCornerRadius(style);
-            FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
-                                    portrait_height, focus_bounds, chip_radius + FocusPadding(style),
-                                    ResolveFocusRingColor(state, style));
-            FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
-                                    portrait_height, focus_gap_bounds,
-                                    chip_radius + ClampPositive(style.focus_gap),
-                                    style.focus_gap_color);
-        }
-        // Chip.
-        if (!render.chip.IsEmpty()) {
-            FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
-                                    portrait_height, render.chip, LabelCornerRadius(style),
-                                    style.label_background_color);
-            const auto& group = state.groups[static_cast<size_t>(render.group_index)];
-            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                               render.chip.x + ClampPositive(style.label_horizontal_padding),
-                               render.chip.y + ClampPositive(style.label_vertical_padding),
-                               group.label_text, style.label_role, style.label_text_color);
-        }
-        // Rail.
-        if (!render.line.IsEmpty()) {
-            FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                             render.line, style.line_color);
-        }
-        // Empty-state icon + text.
-        if (render.is_empty && render.empty_body_height > 0) {
-            const int icon_size =
-                state.empty_state_icon_asset != nullptr ? ClampPositive(style.empty_state_icon_size)
-                                                        : 0;
-            const int empty_state_gap = state.empty_state_icon_asset != nullptr
-                                            ? ClampPositive(style.empty_state_gap)
-                                            : 0;
-            const int text_height = LineHeight(style.empty_state_role);
-            const int stack_height = icon_size + empty_state_gap + text_height;
-            const int stack_top = CenterY(render.empty_body_top, render.empty_body_height, stack_height);
-            if (state.empty_state_icon_asset != nullptr && icon_size > 0) {
-                const UiRect icon_bounds = {
-                    CenterX(render.item_x, render.item_width, icon_size), stack_top, icon_size,
-                    icon_size};
-                DrawScaledPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width,
-                                            portrait_height, icon_bounds,
-                                            state.empty_state_icon_asset, style.empty_state_icon_color);
+    // Notes: one 1 px rail per day, from below the chip to the last card's bottom.
+    if (state.variant == TimelineVariant::kNotes) {
+        for (size_t i = 0; i < blocks.size(); ++i) {
+            if (blocks[i].kind != BlockKind::kChip) {
+                continue;
             }
-            const std::string empty_text =
-                FitLabelText(style.empty_state_role, state.empty_state_text, render.item_width);
-            if (!empty_text.empty()) {
-                const int text_width = MeasureText(style.empty_state_role, empty_text);
-                DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
-                                   portrait_height, CenterX(render.item_x, render.item_width, text_width),
-                                   stack_top + icon_size + empty_state_gap, empty_text,
-                                   style.empty_state_role, style.empty_state_icon_color);
+            int last = blocks[i].y + blocks[i].height + kGroupGap;
+            for (size_t j = i + 1; j < blocks.size() && blocks[j].kind == BlockKind::kItem; ++j) {
+                last = blocks[j].y + kNoteCardHeight;
+            }
+            if (blocks.size() > i + 1 && blocks[i + 1].kind == BlockKind::kEmpty) {
+                last = view_height - 22 + offset;
+            }
+            const int top = std::max(blocks[i].y + blocks[i].height + kGroupGap, offset);
+            const int bottom = std::min(last, offset + view_height);
+            if (bottom > top) {
+                c.Fill({ox + kNoteRailX, origin_y + top - offset, 1, bottom - top}, kBlack);
             }
         }
-        // Item rows.
-        for (const RenderItem& item : render.items) {
-            const auto& group = state.groups[static_cast<size_t>(render.group_index)];
-            ListItemStyle item_style = style.item;
-            item_style.width = item.bounds.width;
-            if (item.last) {
-                item_style.bottom_border_thickness = 0;
-            }
-            ListItemState item_state = group.items[static_cast<size_t>(item.item_index)];
-            item_state.selected = item.selected;
-            DrawListItem(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                         item.bounds.x, item.bounds.y, item_state, item_style);
-        }
-        // Scrollbar.
-        if (render.has_scrollbar) {
-            FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                             render.scrollbar, style.scrollbar_track_color);
-            FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                             render.thumb, render.thumb_color);
-            DrawPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                               render.scrollbar, ClampPositive(style.scrollbar_border_thickness),
-                               style.scrollbar_border_color);
-        }
-        // Sticky footer count.
-        if (!render.sticky_text.empty() && !render.sticky_bounds.IsEmpty()) {
-            FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                             render.sticky_bounds, style.sticky_footer_background_color);
-            FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                             {render.sticky_bounds.x, render.sticky_bounds.y, render.sticky_bounds.width, 2},
-                             style.focus_gap_color);
-            const int text_max_width = std::max(
-                0, render.sticky_bounds.width - (2 * ClampPositive(style.sticky_footer_horizontal_padding)));
-            const std::string fitted =
-                FitLabelText(style.sticky_footer_role, render.sticky_text, text_max_width);
-            if (!fitted.empty()) {
-                const int text_x =
-                    render.sticky_bounds.x + ClampPositive(style.sticky_footer_horizontal_padding);
-                const int text_y =
-                    render.sticky_bounds.y + ClampPositive(style.sticky_footer_vertical_padding);
-                const int stroke = ClampPositive(style.sticky_footer_stroke_thickness);
-                for (int dy = -stroke; dy <= stroke; ++dy) {
-                    for (int dx = -stroke; dx <= stroke; ++dx) {
-                        if (dx == 0 && dy == 0) {
-                            continue;
-                        }
-                        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
-                                           portrait_height, text_x + dx, text_y + dy, fitted,
-                                           style.sticky_footer_role, style.focus_gap_color);
-                    }
+    }
+
+    for (const Block& block : blocks) {
+        const int y = origin_y + block.y - offset;
+        switch (block.kind) {
+            case BlockKind::kChip:
+                if (c.Visible(y, block.height)) {
+                    DrawChip(c, ox, y, state.groups[static_cast<size_t>(block.group)].label_text);
                 }
-                DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
-                                   portrait_height, text_x, text_y, fitted, style.sticky_footer_role,
-                                   style.sticky_footer_text_color);
+                break;
+            case BlockKind::kSection:
+                if (c.Visible(y, block.height)) {
+                    c.Text(ox + 4, y, UpperCase(
+                                           state.groups[static_cast<size_t>(block.group)].label_text),
+                           kSectionRole, kGreyText);
+                }
+                break;
+            case BlockKind::kEmpty: {
+                const UiRect area = {ox, y, 448, block.height};
+                const EmbeddedImageAsset* icon = drawn_icons::Get(DrawnIconId::kSparkles);
+                const int text_h = LineHeight(design::TypographyRole::kBody);
+                const int total = 44 + 12 + text_h;
+                const int top = area.y + std::max(0, (area.height - total) / 2);
+                c.Icon({ox + (448 - 44) / 2, top, 44, 44}, icon, kBlack);
+                const int w = MeasureText(design::TypographyRole::kBody, state.empty_state_text);
+                c.Text(ox + (448 - w) / 2, top + 56, state.empty_state_text,
+                       design::TypographyRole::kBody, kBlack);
+                break;
             }
+            case BlockKind::kItem: {
+                const int visible_h = state.variant == TimelineVariant::kNotes
+                                          ? kNoteCardHeight
+                                          : block.height;
+                if (!c.Visible(y, visible_h)) {
+                    break;
+                }
+                const ListItemState& item = state.groups[static_cast<size_t>(block.group)]
+                                                .items[static_cast<size_t>(block.item)];
+                const bool selected = IsSelected(state, block.group, block.item);
+                switch (state.variant) {
+                    case TimelineVariant::kTodos:
+                        DrawTodoRow(c, ox, y, item, selected);
+                        break;
+                    case TimelineVariant::kShopping:
+                        DrawShopRow(c, ox, y, item, selected);
+                        break;
+                    case TimelineVariant::kArchive:
+                        DrawArchiveRow(c, ox, y, item, selected);
+                        break;
+                    case TimelineVariant::kNotes:
+                    default:
+                        DrawNoteCard(c, ox, y, item, selected);
+                        break;
+                }
+                break;
+            }
+        }
+    }
+
+    // Cut: scrollbar on the right, white fade + down chevron when more content is below.
+    if (content_height > view_height) {
+        const int track_top = origin_y;
+        const int track_h = view_height;
+        c.FillRound({ox + 454, track_top, kScrollbarWidth, track_h}, 2, kGrey);
+        const int thumb_h = std::max(24, track_h * view_height / content_height);
+        const int max_offset = content_height - view_height;
+        const int thumb_y =
+            track_top + (track_h - thumb_h) * std::min(offset, max_offset) / std::max(1, max_offset);
+        c.FillRound({ox + 454, thumb_y, kScrollbarWidth, thumb_h}, 2, kBlack);
+        if (offset + view_height < content_height) {
+            const int cut = origin_y + view_height;
+            c.Fill({ox, cut - 10, 440, 10}, kWhite);
+            c.Icon({ox + (448 - 28) / 2, cut - 14, 28, 28},
+                   drawn_icons::Get(DrawnIconId::kChevronDown), kBlack);
         }
     }
 }

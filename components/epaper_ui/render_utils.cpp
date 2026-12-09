@@ -79,6 +79,17 @@ std::vector<std::string> WrapTextToWidth(design::TypographyRole role,
     if (text.empty()) {
         return lines;
     }
+    // Explicit line breaks start a new line; wrap each paragraph on its own.
+    const size_t newline = text.find('\n');
+    if (newline != std::string::npos) {
+        lines = WrapTextToWidth(role, text.substr(0, newline), max_width);
+        if (newline == 0) {
+            lines.push_back({});
+        }
+        std::vector<std::string> rest = WrapTextToWidth(role, text.substr(newline + 1), max_width);
+        lines.insert(lines.end(), rest.begin(), rest.end());
+        return lines;
+    }
     if (max_width <= 0 || MeasureText(role, text) <= max_width) {
         lines.push_back(text);
         return lines;

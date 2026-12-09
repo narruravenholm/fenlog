@@ -162,7 +162,8 @@ bool ExitActiveControl()
     bool exited = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        exited = s_coordinator.ExitItemList();
+        // Flat timeline (design): rows are never "entered", so back leaves the page.
+        exited = false;
     }
     if (exited) {
         (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);

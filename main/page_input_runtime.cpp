@@ -767,6 +767,10 @@ ButtonResult ApplySettingsActivateResult(const settings_page_interactions::Activ
     };
     callbacks.toggle_sounds = []() { settings_page_runtime::ToggleSounds(); };
     callbacks.show_features = []() { (void)settings_page_runtime::ShowFeaturesModal(); };
+    // Settings > Sync = the Home footer Refresh ("Sync now"), handled with the footer actions.
+    callbacks.sync_now = [&result]() {
+        result.footer_item = footer_runtime::FooterFocusItem::kSticky;
+    };
     settings_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;

@@ -39,6 +39,19 @@ std::string FirstTopicName(const std::vector<std::string>& topic_ids,
     return {};
 }
 
+bool FirstTopicSuggested(const std::vector<std::string>& topic_ids,
+                         const topic_service::Snapshot& topics)
+{
+    for (const std::string& id : topic_ids) {
+        for (const topic_service::Topic& topic : topics.topics) {
+            if (topic.id == id) {
+                return topic.suggested;
+            }
+        }
+    }
+    return false;
+}
+
 const EmbeddedImageAsset* PinIcon()
 {
     return project_assets::GetIcon(EmbeddedIconId::kPin);
@@ -107,6 +120,7 @@ std::vector<NotesPageCoordinator::TimelineGroup> NotesPageCoordinator::BuildGrou
             timeline_format::FormatDurationLabel(entry.metadata.duration_ms);
         const std::string tag_name = FirstTopicName(entry.metadata.topic_ids, topics);
         timeline_entry.item.header.tag_text = tag_name;
+        timeline_entry.item.header.tag_suggested = FirstTopicSuggested(entry.metadata.topic_ids, topics);
         timeline_entry.item.body_text = has_transcription ? transcript : "Transcribing...";
         timeline_entry.full_text = has_transcription ? entry.transcript_text : "Transcribing...";
         timeline_entry.meta_text =

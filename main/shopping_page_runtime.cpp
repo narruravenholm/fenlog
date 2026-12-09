@@ -186,7 +186,8 @@ bool ExitActiveControl()
     bool exited = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        exited = s_coordinator.ExitItemList();
+        // Flat timeline (design): rows are never "entered", so back leaves the page.
+        exited = false;
     }
     if (exited) {
         (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
@@ -226,10 +227,9 @@ bool ShowInfoModal()
     epaper_ui::SelectModalState modal = {};
     modal.title_text = "How Shopping works";
     modal.body_text =
-        "- Say \"add oat milk\" to put it on the list.\n"
-        "- The AI sorts items into categories.\n"
-        "- Press an item to tick it off; ticked items go away after a day.\n"
-        "- Change the categories with the tag button.";
+        "- Say \"add oat milk\" - the AI files it under the right category.\n"
+        "- Categories are made by the AI. Change them with the tag button.\n"
+        "- Ticked items are greyed and removed after 1 day.";
     modal.items.push_back({"Got it"});
     {
         std::lock_guard<std::mutex> lock(s_mutex);

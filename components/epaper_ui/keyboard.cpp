@@ -89,7 +89,8 @@ UiRect Inset(const UiRect& rect, int inset)
             std::max(0, rect.height - (2 * inset))};
 }
 
-// Design "Type on phone": field name, address + QR, code, waiting line, Cancel.
+// Design S62 "Type on phone": title, field name, address box + QR, IP fallback, 4-digit code,
+// waiting line and a black Cancel button. Absolute design coordinates (480 wide portrait).
 void DrawPhoneInput(uint8_t* framebuffer,
                     int raw_width,
                     int raw_height,
@@ -98,42 +99,67 @@ void DrawPhoneInput(uint8_t* framebuffer,
                     const UiRect& panel,
                     const KeyboardState& state)
 {
-    const int x = panel.x + 32;
-    const int width = panel.width - 64;
-    int y = panel.y + 24;
-    const auto text = [&](std::string_view value, design::TypographyRole role) {
+    (void)panel;
+    constexpr uint8_t kBlack = design::color::kBlack;
+    constexpr uint8_t kWhite = design::color::kWhite;
+    constexpr int kX = 16;
+    constexpr int kWidth = 448;
+    const auto text = [&](int x, int y, std::string_view value, design::TypographyRole role,
+                          uint8_t tone) {
         DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height, x, y,
-                           value, role, design::color::kBlack);
-        y += LineHeight(role) + 8;
+                           value, role, tone);
     };
-    text("Type on phone", design::TypographyRole::kHeadingH2);
-    if (!state.title_text.empty()) {
-        text(state.title_text, design::TypographyRole::kLabelMedium);
+    const auto centered = [&](int y, std::string_view value, design::TypographyRole role,
+                              uint8_t tone) {
+        text(kX + (kWidth - MeasureText(role, value)) / 2, y, value, role, tone);
+    };
+
+    text(kX, 60, "Type on phone", design::TypographyRole::kHeadingH1, kBlack);
+    const std::string field =
+        !state.input.label_text.empty() ? state.input.label_text : state.title_text;
+    if (!field.empty()) {
+        text(kX, 110, FitLabelText(design::TypographyRole::kText18, "Field: " + field, kWidth),
+             design::TypographyRole::kText18, design::color::kTextSecondary);
     }
-    y += 8;
-    text("1. Open on your phone:", design::TypographyRole::kLabelSmall);
-    text(state.phone.url_text, design::TypographyRole::kLabelLargeBlack);
-    text("   or " + state.phone.ip_text, design::TypographyRole::kLabelSmall);
+
+    text(kX, 152, "1  Open on your phone", design::TypographyRole::kLabelSmallBlack, kBlack);
+    const UiRect box = {kX, 186, kWidth, 70};
+    DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                              box, 8, 3, kBlack);
+    std::string host = state.phone.url_text;
+    if (host.rfind("http://", 0) == 0) {
+        host = host.substr(7);
+    }
+    centered(box.y + (box.height - LineHeight(design::TypographyRole::kHeadingH1)) / 2, host,
+             design::TypographyRole::kHeadingH1, kBlack);
+
     if (state.phone.qr.size > 0) {
-        const int qr_side = std::min(width, 200);
-        const UiRect qr = {panel.x + (panel.width - qr_side) / 2, y, qr_side, qr_side};
+        const UiRect qr = {150, 272, 180, 180};
         (void)DrawQrCode(framebuffer, raw_width, raw_height, portrait_width, portrait_height, qr,
                          state.phone.qr);
-        y += qr_side + 12;
     }
-    text("2. Enter this code:", design::TypographyRole::kLabelSmall);
-    text(state.phone.code_text, design::TypographyRole::kHeadingH1);
-    text("Waiting for text...", design::TypographyRole::kLabelSmall);
+    centered(462, "or  " + state.phone.ip_text, design::TypographyRole::kText18Bold,
+             design::color::kTextSecondary);
 
-    ButtonState cancel = {};
-    cancel.label_text = "Cancel";
-    cancel.selected = true;
-    ButtonStyle cancel_style = {};
-    cancel_style.width = width;
-    cancel_style.center_label = true;
-    const int button_y = panel.bottom() - 24 - design::button::kHeight;
-    DrawButton(framebuffer, raw_width, raw_height, portrait_width, portrait_height, x,
-               std::max(y, button_y), cancel, cancel_style);
+    text(kX, 506, "2  Enter this code", design::TypographyRole::kLabelSmallBlack, kBlack);
+    std::string spaced;
+    for (char c : state.phone.code_text) {
+        spaced += spaced.empty() ? std::string(1, c) : std::string("  ") + c;
+    }
+    centered(540, spaced, design::TypographyRole::kDisplay, kBlack);
+
+    const std::string waiting = "Waiting for your phone ...";
+    const int waiting_w = MeasureText(design::TypographyRole::kText21Bold, waiting);
+    const int waiting_x = kX + (kWidth - waiting_w - 24) / 2;
+    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                            {waiting_x, 621, 10, 10}, 5, kBlack);
+    text(waiting_x + 24, 612, waiting, design::TypographyRole::kText21Bold, kBlack);
+
+    const UiRect cancel = {kX, 656, kWidth, 56};
+    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                            cancel, 4, kBlack);
+    centered(cancel.y + (cancel.height - LineHeight(design::TypographyRole::kLabelMedium)) / 2,
+             "Cancel", design::TypographyRole::kLabelMedium, kWhite);
 }
 
 void DrawKeyboardInputField(uint8_t* framebuffer,
@@ -222,7 +248,7 @@ UiRect KeyboardPanelBounds(int portrait_width,
     }
     if (state.phone.active) {
         // Full screen below the status bar.
-        const int top = std::max(0, style.screen_origin_y);
+        const int top = std::max(design::layout::kStatusBarHeight, style.screen_origin_y);
         return {0, top, portrait_width, std::max(0, portrait_height - top)};
     }
 
@@ -425,7 +451,7 @@ void DrawKeyboard(uint8_t* framebuffer,
                      portrait_height,
                      panel,
                      style.sheet_color);
-    DrawPortraitBorder(framebuffer,
+    if (!state.phone.active) DrawPortraitBorder(framebuffer,
                        raw_width,
                        raw_height,
                        portrait_width,

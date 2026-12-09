@@ -40,6 +40,7 @@ struct DashboardPageMenuState {
     bool shows_reading_badge = false;
     std::string shopping_badge_text = {};
     std::string reading_badge_text = {};
+    bool todos_alarm = false;
 
     bool operator==(const DashboardPageMenuState& other) const = default;
 };

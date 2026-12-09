@@ -193,7 +193,8 @@ bool ExitActiveControl()
     bool exited = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        exited = s_coordinator.ExitItemList();
+        // Flat timeline (design): rows are never "entered", so back leaves the page.
+        exited = false;
     }
     if (exited) {
         (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
@@ -386,10 +387,10 @@ bool ShowInfoModal()
     epaper_ui::SelectModalState modal = {};
     modal.title_text = "How Notes work";
     modal.body_text =
-        "- Every recording the AI does not file as a todo lands here.\n"
-        "- Notes are grouped by the day you recorded them.\n"
-        "- The AI tags each note; change the tag list with the tag button.\n"
-        "- Open a note to follow it up, change its topics or delete it.";
+        "- Saved on the day you record them.\n"
+        "- The AI adds one tag from your list (Notes > tag icon, or Settings).\n"
+        "- No fitting tag? It suggests a new one: dashed border + sparkles.\n"
+        "- Open a note for the full text, time and actions.";
     modal.items.push_back({"Got it"});
     {
         std::lock_guard<std::mutex> lock(s_mutex);

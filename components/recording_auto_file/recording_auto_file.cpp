@@ -22,14 +22,31 @@ std::string Lower(std::string text)
     return text;
 }
 
-RecordingTag ClassifyWithGemini(const std::string& transcript, bool* ok)
+const char* ListName(RecordingTag tag)
 {
-    const std::string prompt =
+    switch (tag) {
+        case RecordingTag::kTask:
+            return "TODO";
+        case RecordingTag::kShopping:
+            return "SHOPPING";
+        default:
+            return "NOTE";
+    }
+}
+
+RecordingTag ClassifyWithGemini(const std::string& transcript, const RecordingTag* hint, bool* ok)
+{
+    std::string prompt =
         "You file voice notes for a small notebook device. Decide whether this note is "
         "something to buy (a shopping item), a task the speaker wants to do (a to-do, reminder, "
         "appointment or errand) or just a note or idea. Answer with exactly one word: SHOPPING, "
-        "TODO or NOTE.\n\nVoice note:\n" +
-        transcript;
+        "TODO or NOTE.\n";
+    if (hint != nullptr) {
+        prompt += std::string("The speaker recorded it while looking at the ") + ListName(*hint) +
+                  " list, so answer " + ListName(*hint) +
+                  " unless the note very clearly belongs to another list.\n";
+    }
+    prompt += "\nVoice note:\n" + transcript;
     const gemini_service::TextResult result = gemini_service::GenerateText(prompt);
     *ok = result.success;
     if (!result.success) {
@@ -69,19 +86,24 @@ RecordingTag ClassifyByKeywords(const std::string& transcript)
     return RecordingTag::kNote;
 }
 
-void FileAsync(const std::string& recording_id, const std::string& transcript)
+void FileAsync(const std::string& recording_id,
+               const std::string& transcript,
+               Mode mode,
+               RecordingTag hint)
 {
-    if (recording_id.empty() || transcript.empty()) {
+    if (recording_id.empty() || transcript.empty() || mode == Mode::kFixed) {
         return;
     }
-    gemini_service::RunOnWorker([recording_id, transcript]() {
+    gemini_service::RunOnWorker([recording_id, transcript, mode, hint]() {
         bool gemini_ok = false;
-        RecordingTag tag = RecordingTag::kNote;
+        RecordingTag tag = mode == Mode::kHint ? hint : RecordingTag::kNote;
         if (gemini_service::GetSnapshot().runtime.ready) {
-            tag = ClassifyWithGemini(transcript, &gemini_ok);
+            tag = ClassifyWithGemini(transcript, mode == Mode::kHint ? &hint : nullptr,
+                                     &gemini_ok);
         }
         if (!gemini_ok) {
-            tag = ClassifyByKeywords(transcript);
+            // Offline: the list it was recorded in wins; otherwise the keyword rule decides.
+            tag = mode == Mode::kHint ? hint : ClassifyByKeywords(transcript);
         }
         // Settings > Features: a switched-off section never receives recordings.
         const feature_flags::Flags flags = feature_flags::Get();
@@ -90,8 +112,9 @@ void FileAsync(const std::string& recording_id, const std::string& transcript)
             tag = RecordingTag::kNote;
         }
         ESP_LOGI(kTag, "Filed %s as %s (%s)", recording_id.c_str(),
-                 recording_archive_service::TagName(tag), gemini_ok ? "gemini" : "keywords");
-        if (tag != RecordingTag::kNote) {
+                 recording_archive_service::TagName(tag), gemini_ok ? "gemini" : "fallback");
+        // Already saved as `hint` (kHint) or as a Note (kAuto): only a change needs a write.
+        if (tag != (mode == Mode::kHint ? hint : RecordingTag::kNote)) {
             (void)recording_archive_service::UpdateRecordingTag(recording_id, tag);
         }
     });

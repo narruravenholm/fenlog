@@ -764,6 +764,9 @@ esp_err_t ScanDirectoryInto(const std::string& directory, Snapshot* snapshot)
                     snapshot->completed_todo_count++;
                 } else {
                     snapshot->incomplete_todo_count++;
+                    if (metadata.alarm_enabled && metadata.alarm_minutes >= 0) {
+                        snapshot->open_alarm_todo_count++;
+                    }
                 }
             }
         } else if (metadata.tag == RecordingTag::kShopping) {
@@ -981,7 +984,15 @@ esp_err_t MutateMetadataOnMountedFilesystem(const char* mount_point, void* conte
         metadata.follow_up_completed = mutate->follow_up_completed;
     }
     if (mutate->set_tag) {
+        const bool became_task = mutate->tag == RecordingTag::kTask && metadata.tag != RecordingTag::kTask;
         metadata.tag = mutate->tag;
+        // A recording filed as a todo after its transcript exists (recording_auto_file) still
+        // needs its day/alarm read from what was said -- otherwise every such todo is Unsorted.
+        std::string transcript;
+        if (became_task && metadata.has_transcript && !metadata.schedule_set_by_user &&
+            ReadTextFile(base_path + ".txt", &transcript)) {
+            ApplyScheduleFromText(&metadata, transcript);
+        }
     }
     if (mutate->set_pending_transcription) {
         metadata.pending_transcription = mutate->pending_transcription;
@@ -1289,6 +1300,7 @@ bool SnapshotCountsEqual(const Snapshot& lhs, const Snapshot& rhs)
            lhs.notes_recording_count == rhs.notes_recording_count &&
            lhs.todo_recording_count == rhs.todo_recording_count &&
            lhs.open_shopping_count == rhs.open_shopping_count &&
+           lhs.open_alarm_todo_count == rhs.open_alarm_todo_count &&
            lhs.follow_up_recording_count == rhs.follow_up_recording_count &&
            lhs.completed_todo_count == rhs.completed_todo_count &&
            lhs.incomplete_todo_count == rhs.incomplete_todo_count &&

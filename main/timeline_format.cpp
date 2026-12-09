@@ -25,6 +25,28 @@ std::string FormatDateLabel(const std::string& created_local_date)
         day_key == timezone_service::GetSnapshot().runtime.current_date) {
         return "Today";
     }
+    {
+        // "Yesterday" for the day before the current local date (design S20).
+        int cy = 0;
+        int cm = 0;
+        int cd = 0;
+        const std::string& today = timezone_service::GetSnapshot().runtime.current_date;
+        if (!day_key.empty() && std::sscanf(today.c_str(), "%d-%d-%d", &cy, &cm, &cd) == 3) {
+            std::tm tm = {};
+            tm.tm_year = cy - 1900;
+            tm.tm_mon = cm - 1;
+            tm.tm_mday = cd - 1;
+            tm.tm_hour = 12;
+            if (std::mktime(&tm) != static_cast<std::time_t>(-1)) {
+                char key[40] = {};
+                std::snprintf(key, sizeof(key), "%04d-%02d-%02d", tm.tm_year + 1900,
+                              tm.tm_mon + 1, tm.tm_mday);
+                if (day_key == key) {
+                    return "Yesterday";
+                }
+            }
+        }
+    }
 
     int year = 0;
     int month = 0;

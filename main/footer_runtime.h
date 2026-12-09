@@ -56,6 +56,8 @@ void SetProjectionState(const ProjectionState& state);
 LayoutState GetLayoutState();
 ProjectionState GetProjectionState();
 
+// Which footer buttons a screen shows (Home vs. every other page, plus the per-page extras).
+LayoutState LayoutForScreen(display_service::ScreenId screen, bool todos_archive_view = false);
 epaper_ui::GlobalFooterState BuildState();
 esp_err_t UpdateDisplayState();
 esp_err_t UpdateDisplayStateAndRequestRefresh(

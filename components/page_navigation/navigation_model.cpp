@@ -81,17 +81,15 @@ NavigationModel BuildSettingsPageNavigationModel()
     AddItem(model, NavigationItemSection::kSettingsPageMenu,
             NavigationItemRole::kSettingsMenuSounds, 3);
     AddItem(model, NavigationItemSection::kSettingsPageMenu,
-            NavigationItemRole::kSettingsMenuTopics, 4);
+            NavigationItemRole::kSettingsMenuSync, 4);
     AddItem(model, NavigationItemSection::kSettingsPageMenu,
-            NavigationItemRole::kSettingsMenuFeatures, 5);
+            NavigationItemRole::kSettingsMenuTopics, 5);
     AddItem(model, NavigationItemSection::kSettingsPageMenu,
-            NavigationItemRole::kSettingsMenuTodos, 6);
+            NavigationItemRole::kSettingsMenuFeatures, 6);
     AddItem(model, NavigationItemSection::kSettingsPageMenu,
             NavigationItemRole::kSettingsMenuAbout, 7);
-    AddItem(model,
-            NavigationItemSection::kSettingsPageMenu,
-            NavigationItemRole::kSettingsManualOnboardingButton,
-            6);
+    AddItem(model, NavigationItemSection::kSettingsPageMenu,
+            NavigationItemRole::kSettingsManualOnboardingButton, 8);
     AddFooterItems(model, /*is_home_screen=*/false);
     return model;
 }
