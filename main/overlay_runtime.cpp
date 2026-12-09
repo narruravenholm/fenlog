@@ -157,8 +157,8 @@ void QueuePendingFeedbackLocked(app_interaction::FeedbackCue cue)
     s_feedback_pending = true;
 }
 
-// The sticky overlay roves over 4 targets: the transcript scroll body (index 0) plus the three
-// footer controls (1 = Close, 2 = Prev, 3 = Next). UP/DOWN scroll the body by this percent when it
+// The sticky overlay roves over 5 targets: the transcript scroll body (index 0) plus the four
+// footer controls (1 = Close, 2 = Delete, 3 = Prev, 4 = Next). With no stickies only Close exists. UP/DOWN scroll the body by this percent when it
 // is "entered" (Details-style), otherwise they rove.
 constexpr int kStickyBodyFocusIndex = 0;
 constexpr int kStickyFocusCount = epaper_ui::kStickyNoteControlCount + 1;
@@ -169,9 +169,14 @@ bool StickyFocusIsBody(int index)
     return index == kStickyBodyFocusIndex;
 }
 
-// Focus index 1..3 map to the footer controls; index 0 (the body) is not a footer control.
+StickyDeleteHandler s_sticky_delete_handler = nullptr;
+
+// Focus index 1..4 map to the footer controls; index 0 (the body) is not a footer control.
 epaper_ui::StickyNoteControl StickyControlForFocusIndex(int index)
 {
+    if (s_sticky_note_items.empty()) {
+        return epaper_ui::StickyNoteControl::kClose;
+    }
     const int control_index = index - 1;
     return control_index >= 0 && control_index < epaper_ui::kStickyNoteControlCount
                ? static_cast<epaper_ui::StickyNoteControl>(control_index)
@@ -209,7 +214,8 @@ void SyncStickyFocusLocked()
     s_sticky_note_state.selected_control = StickyControlForFocusIndex(index);
     // Keep the scroll ring lit while the body is focused or entered (matches the Details page).
     s_sticky_note_state.scroll_focused =
-        StickyFocusIsBody(index) || s_sticky_note_state.scroll_active;
+        !s_sticky_note_items.empty() &&
+        (StickyFocusIsBody(index) || s_sticky_note_state.scroll_active);
 }
 
 void ClearStickyNoteLocked()
@@ -941,6 +947,8 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
     void* keyboard_context = nullptr;
     epaper_ui::KeyboardState keyboard_callback_state = {};
     epaper_ui::KeyboardIntent keyboard_callback_intent = epaper_ui::KeyboardIntent::kNone;
+    std::string sticky_deleted_id;
+    StickyDeleteHandler sticky_delete_handler = nullptr;
 
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
@@ -963,7 +971,7 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
             if (button_service::IsSelectButton(event.button) &&
                 event.event == button_service::ButtonEvent::kSingleClick) {
                 play_click = true;
-                if (StickyFocusIsBody(focus_index)) {
+                if (!s_sticky_note_items.empty() && StickyFocusIsBody(focus_index)) {
                     // OK on the transcript enters scroll mode; inert if already entered.
                     if (!s_sticky_note_state.scroll_active) {
                         s_sticky_note_state.scroll_active = true;
@@ -975,6 +983,22 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
                     if (control == epaper_ui::StickyNoteControl::kClose) {
                         ClearStickyNoteLocked();
                         AdvanceOverlayInteractionGenerationLocked();
+                    } else if (control == epaper_ui::StickyNoteControl::kDelete) {
+                        // Drop the sticky now; the app clears its follow-up flag after unlock.
+                        const int count = static_cast<int>(s_sticky_note_items.size());
+                        if (count > 0) {
+                            const size_t index = static_cast<size_t>(
+                                std::clamp(s_sticky_note_state.active_index, 0, count - 1));
+                            sticky_deleted_id = s_sticky_note_items[index].recording_id;
+                            sticky_delete_handler = s_sticky_delete_handler;
+                            s_sticky_note_items.erase(s_sticky_note_items.begin() +
+                                                      static_cast<std::ptrdiff_t>(index));
+                            ApplyStickyContentLocked();
+                            if (s_sticky_note_items.empty()) {
+                                s_sticky_note_focus.Configure(1, 0);
+                            }
+                            SyncStickyFocusLocked();
+                        }
                     } else if (control != epaper_ui::StickyNoteControl::kNone) {
                         const int count = static_cast<int>(s_sticky_note_items.size());
                         if (count > 0) {
@@ -1177,6 +1201,9 @@ done_locked:
             ESP_LOGW(kTag, "Overlay refresh after button failed: %s", esp_err_to_name(err));
         }
     }
+    if (sticky_delete_handler != nullptr && !sticky_deleted_id.empty()) {
+        sticky_delete_handler(sticky_deleted_id);
+    }
     if (keyboard_handler != nullptr) {
         keyboard_handler(keyboard_callback_state, keyboard_callback_intent, keyboard_context);
     }
@@ -1266,11 +1293,14 @@ esp_err_t ClearToast()
     return SyncOverlayState(true, refresh_policy);
 }
 
+void SetStickyDeleteHandler(StickyDeleteHandler handler)
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    s_sticky_delete_handler = handler;
+}
+
 esp_err_t ShowStickyNotes(const std::vector<StickyNoteItem>& items)
 {
-    if (items.empty()) {
-        return ESP_ERR_INVALID_ARG;
-    }
     display_service::OverlayRefreshPolicy refresh_policy =
         display_service::OverlayRefreshPolicy::kRebuildUnderlay;
     {
@@ -1284,7 +1314,9 @@ esp_err_t ShowStickyNotes(const std::vector<StickyNoteItem>& items)
         s_sticky_note_state.visible = true;
         s_sticky_note_state.active_index = 0;
         // Rove over the transcript body (0) then Close/Prev/Next; start on the body so OK enters scroll.
-        s_sticky_note_focus.Configure(kStickyFocusCount, kStickyBodyFocusIndex);
+        // Empty: a single focus target (Close).
+        s_sticky_note_focus.Configure(items.empty() ? 1 : kStickyFocusCount,
+                                      kStickyBodyFocusIndex);
         ApplyStickyContentLocked();
         SyncStickyFocusLocked();
         AdvanceOverlayInteractionGenerationLocked();

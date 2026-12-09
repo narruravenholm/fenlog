@@ -69,6 +69,12 @@ via `git log`, not backfilled here.
 
 - The tag menu's "Idea" option is now "Shopping item" (Idea is archived in
   the design).
+### Changed
+
+- Follow up (Fenlog design, section 6): Home's Follow up row opens the sticky
+  cards instead of a list. Cards get grey 72 px action tiles Close / Delete /
+  previous / next and a "1 / 4" counter; Delete unpins the follow-up. With no
+  follow-ups the card shows "All caught up - No follow-ups pinned".
 
 ### Removed
 

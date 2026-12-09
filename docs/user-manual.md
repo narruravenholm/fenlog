@@ -211,6 +211,13 @@ A couple of notes on these:
   first topic the AI or you gave it) instead of a "Note" label.
 - The **Notes footer** has Home, **Tag** (opens the list of Notes tags)
   and **Info** ("How Notes work").
+- **Turn to task** (on Notes) is how you promote a Note or Idea into a
+  Todo after the fact, without re-recording it.
+- **Follow up on Home opens sticky cards**, one per follow-up, over the
+  Home screen: date and "1 / 4" on top, the tag, time and length, then the
+  text (press it to scroll a long one). The buttons below are **Close**,
+  **Delete** (removes it from Follow up; the recording itself stays),
+  **previous** and **next**. With nothing pinned it says "All caught up".
 - **Complete follow-up** (on the Follow-up screen) is one-way — it marks
   the item done and clears the follow-up flag, rather than toggling back
   and forth.

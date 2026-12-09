@@ -19,12 +19,13 @@ namespace epaper_ui {
 enum class StickyNoteControl : int {
     kNone = -1,
     kClose = 0,
-    kPrev = 1,
-    kNext = 2,
+    kDelete = 1,
+    kPrev = 2,
+    kNext = 3,
 };
 
-// Footer controls, left-to-right after the counter: Close, Prev, Next.
-inline constexpr int kStickyNoteControlCount = 3;
+// Footer controls, left-to-right (design "Follow up"): Close, Delete, Prev, Next.
+inline constexpr int kStickyNoteControlCount = 4;
 
 struct StickyNoteState {
     bool visible = false;
@@ -76,14 +77,13 @@ struct StickyNoteStyle {
         .divider_color = design::color::kBlack,
         .selected_divider_color = design::color::kBlack,
     };
-    // Matches the global footer's button icons: borderless, status-bar background, and the icon
-    // outlined when unselected (filled black box + white icon when focused).
     ButtonIconStyle footer_button = {
-        .background_color = design::status_bar::kBackgroundColor,
+        // Design "Follow up": 72 px grey action tiles with a 2 px border, black when focused.
+        .background_color = design::color::kGrayLight,
         .selected_background_color = design::color::kBlack,
-        .size = design::global_footer::kButtonSize,
+        .size = 72,
         .icon_size = design::global_footer::kIconSize,
-        .border_thickness = 0,
+        .border_thickness = 2,
         .outline_icon_when_unselected = true,
     };
 };
@@ -103,6 +103,7 @@ UiRect StickyNoteBodyBounds(int portrait_width,
 // Resolved on-screen rectangles of the three footer controls (for hit-testing / wiring).
 struct StickyNoteControlRects {
     UiRect close = {};
+    UiRect remove = {};
     UiRect prev = {};
     UiRect next = {};
 };
