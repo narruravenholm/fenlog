@@ -296,7 +296,10 @@ NavigationModel BuildNotesPageNavigationModel(int timeline_group_count)
         AddItem(model, NavigationItemSection::kNotesPageTimelineGroups,
                 NavigationItemRole::kNotesPageTimelineGroup, index);
     }
+    // Footer: Home, Tag, Info (same left-to-right order as drawn).
     AddFooterItems(model, /*is_home_screen=*/false);
+    AddItem(model, NavigationItemSection::kFooter, NavigationItemRole::kFooterTag, 7);
+    AddItem(model, NavigationItemSection::kFooter, NavigationItemRole::kFooterInfo, 6);
     return model;
 }
 

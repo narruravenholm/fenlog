@@ -37,17 +37,20 @@ const EmbeddedImageAsset* ResolveMicActiveIcon(const FooterMicState& mic)
                                       : project_assets::GetIcon(EmbeddedIconId::kMicOn);
 }
 
-std::array<const FooterButtonState*, 6> VisibleButtons(const GlobalFooterState& state,
+std::array<const FooterButtonState*, 9> VisibleButtons(const GlobalFooterState& state,
                                                        int* count_out)
 {
-    std::array<const FooterButtonState*, 6> buttons = {};
-    std::array<VisibleFooterButton, 6> mapped = {{
+    std::array<const FooterButtonState*, 9> buttons = {};
+    std::array<VisibleFooterButton, 9> mapped = {{
+        {.item = GlobalFooterItemId::kHome, .state = &state.home},
+        {.item = GlobalFooterItemId::kArchive, .state = &state.archive},
+        {.item = GlobalFooterItemId::kTag, .state = &state.tag},
+        {.item = GlobalFooterItemId::kInfo, .state = &state.info},
         {.item = GlobalFooterItemId::kSettings, .state = &state.settings},
         {.item = GlobalFooterItemId::kWifi, .state = &state.wifi},
         {.item = GlobalFooterItemId::kTime, .state = &state.time},
         {.item = GlobalFooterItemId::kFolder, .state = &state.folder},
         {.item = GlobalFooterItemId::kSticky, .state = &state.sticky},
-        {.item = GlobalFooterItemId::kHome, .state = &state.home},
     }};
     int count = 0;
     for (const VisibleFooterButton& button : mapped) {
@@ -63,18 +66,21 @@ std::array<const FooterButtonState*, 6> VisibleButtons(const GlobalFooterState& 
     return buttons;
 }
 
-std::array<VisibleFooterButton, 6> VisibleFooterButtons(const GlobalFooterState& state,
+std::array<VisibleFooterButton, 9> VisibleFooterButtons(const GlobalFooterState& state,
                                                         int* count_out)
 {
-    std::array<VisibleFooterButton, 6> buttons = {};
+    std::array<VisibleFooterButton, 9> buttons = {};
     int count = 0;
     const VisibleFooterButton candidates[] = {
+        {.item = GlobalFooterItemId::kHome, .state = &state.home},
+        {.item = GlobalFooterItemId::kArchive, .state = &state.archive},
+        {.item = GlobalFooterItemId::kTag, .state = &state.tag},
+        {.item = GlobalFooterItemId::kInfo, .state = &state.info},
         {.item = GlobalFooterItemId::kSettings, .state = &state.settings},
         {.item = GlobalFooterItemId::kWifi, .state = &state.wifi},
         {.item = GlobalFooterItemId::kTime, .state = &state.time},
         {.item = GlobalFooterItemId::kFolder, .state = &state.folder},
         {.item = GlobalFooterItemId::kSticky, .state = &state.sticky},
-        {.item = GlobalFooterItemId::kHome, .state = &state.home},
     };
 
     for (const VisibleFooterButton& button : candidates) {
@@ -166,7 +172,7 @@ UiRect FooterButtonBounds(int portrait_width,
     const ButtonIconStyle button_style = BuildFooterButtonStyle();
 
     int button_count = 0;
-    const std::array<VisibleFooterButton, 6> buttons = VisibleFooterButtons(state, &button_count);
+    const std::array<VisibleFooterButton, 9> buttons = VisibleFooterButtons(state, &button_count);
     int cursor_x = button_cell.x;
     for (int index = 0; index < button_count; ++index) {
         const VisibleFooterButton& button = buttons[static_cast<size_t>(index)];
@@ -239,7 +245,7 @@ void DrawGlobalFooter(uint8_t* framebuffer,
     const ButtonIconStyle button_style = BuildFooterButtonStyle();
 
     int button_count = 0;
-    const std::array<const FooterButtonState*, 6> buttons = VisibleButtons(state, &button_count);
+    const std::array<const FooterButtonState*, 9> buttons = VisibleButtons(state, &button_count);
     int cursor_x = button_cell.x;
     for (int index = 0; index < button_count; ++index) {
         const FooterButtonState* button = buttons[static_cast<size_t>(index)];

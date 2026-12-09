@@ -1627,6 +1627,10 @@ ButtonResult ApplyNotesActivateResult(const notes_page_interactions::ActivateRes
         result.footer_item = footer_runtime::FooterFocusItem::kTime;
     };
     callbacks.open_item_actions = []() { (void)notes_page_runtime::ShowItemActionsModal(); };
+    // Tag opens the Notes tag list (a screen change, routed like any footer button); Info is a
+    // popup over Notes.
+    callbacks.open_tags = [&result]() { result.footer_item = footer_runtime::FooterFocusItem::kTag; };
+    callbacks.show_info = []() { (void)notes_page_runtime::ShowInfoModal(); };
     notes_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;

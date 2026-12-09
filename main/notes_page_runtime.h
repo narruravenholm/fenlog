@@ -41,6 +41,12 @@ bool HandleItemActionSelection(int selected_index);
 // Details screen after input dispatch returns). Empty when none is pending.
 std::string ConsumePendingViewDetails();
 
+// Footer Info: "How Notes work" popup.
+bool ShowInfoModal();
+// "Edit topics" multi-select for one note; the submit comes back through the app_shell chain.
+void ShowEditTopicsModal(const std::string& recording_id);
+bool HandleTopicsSelectionSubmit(const std::vector<bool>& checked_items);
+
 // A value snapshot of the currently selected item, for the item-actions modal (safe to use
 // outside the runtime lock).
 struct SelectedEntrySnapshot {

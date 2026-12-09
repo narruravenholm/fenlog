@@ -192,6 +192,10 @@ footer_runtime::LayoutState FooterLayoutForScreen(display_service::ScreenId scre
     layout.show_sticky = is_home;
     layout.show_home = !is_home;
     layout.show_mic = true;
+    // Notes adds Tag + Info next to Home (design: "Home - Tag - Info").
+    const bool is_notes = screen == display_service::ScreenId::kNotes;
+    layout.show_tag = is_notes;
+    layout.show_info = is_notes;
     return layout;
 }
 
@@ -935,6 +939,12 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
             // refresh + feedback, and there is no underlying screen change, so return directly.
             ShowFollowUpStickyNotes();
             return result;
+        case footer_runtime::FooterFocusItem::kTag:
+            // Notes footer Tag: the Notes tag (topic) list.
+            result.play_feedback = true;
+            result.feedback_cue = app_interaction::FeedbackCue::kClick;
+            err = ShowSettingsTopicsScreen(display_service::RefreshMode::kPartial);
+            break;
         case footer_runtime::FooterFocusItem::kFolder:
         case footer_runtime::FooterFocusItem::kMic:
         case footer_runtime::FooterFocusItem::kNone:
@@ -1570,6 +1580,8 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
                 overlay_result.select_modal_selected_index) &&
             !book_list_page_runtime::HandleItemActionSelection(
                 overlay_result.select_modal_selected_index) &&
+            !notes_page_runtime::HandleTopicsSelectionSubmit(
+                overlay_result.select_modal_checked_items) &&
             !details_page_runtime::HandleTopicsSelectionSubmit(
                 overlay_result.select_modal_checked_items)) {
             (void)recording_session_service::SubmitTagSelection(

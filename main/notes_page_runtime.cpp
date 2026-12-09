@@ -1,5 +1,6 @@
 #include "notes_page_runtime.h"
 
+#include <algorithm>
 #include <climits>
 #include <mutex>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "overlay_runtime.h"
 #include "recording_archive_service.h"
 #include "shared_page_interactions.h"
+#include "topic_service.h"
 #include "ui_refresh_runtime.h"
 
 namespace notes_page_runtime {
@@ -21,9 +23,8 @@ constexpr int kItemIndexBits = 16;
 constexpr int32_t kItemIndexMask = (1 << kItemIndexBits) - 1;
 
 enum class ItemAction : uint8_t {
-    kViewDetails,
     kFollowUp,
-    kTurnToTask,
+    kEditTopics,
     kDelete,
     kClose,
 };
@@ -40,6 +41,11 @@ std::vector<ItemAction> s_item_actions = {};
 // View details opens another screen, so (like Back) it's deferred: the selection stashes the id
 // and app_shell polls ConsumePendingViewDetails() after the submit chain.
 std::string s_pending_view_details_id = {};
+// "Edit topics" multi-select: recording and the topic id per modal row.
+bool s_edit_topics_pending = false;
+std::string s_edit_topics_recording_id = {};
+std::vector<std::string> s_edit_topics_ids = {};
+std::vector<std::string> s_item_topic_ids = {};
 
 void AdvanceInteractionGenerationLocked()
 {
@@ -237,13 +243,15 @@ bool ShowItemActionsModal()
             .follow_up_completed = entry->follow_up_completed,
         };
         s_item_actions.clear();
+        s_item_topic_ids = entry->topic_ids;
+        // Design "Notes - open note": full text, "Tag - Today 09:30", then the actions.
         modal.title_text = "Note";
-        modal.items.push_back({"View details"});
-        s_item_actions.push_back(ItemAction::kViewDetails);
+        modal.body_text = entry->full_text;
+        modal.meta_text = entry->meta_text;
         modal.items.push_back({entry->follow_up ? "Remove follow-up" : "Follow up"});
         s_item_actions.push_back(ItemAction::kFollowUp);
-        modal.items.push_back({"Turn to task"});
-        s_item_actions.push_back(ItemAction::kTurnToTask);
+        modal.items.push_back({"Edit topics"});
+        s_item_actions.push_back(ItemAction::kEditTopics);
         modal.items.push_back({"Delete"});
         s_item_actions.push_back(ItemAction::kDelete);
         modal.items.push_back({"Close"});
@@ -282,11 +290,9 @@ bool HandleItemActionSelection(int selected_index)
     }
 
     switch (action) {
-        case ItemAction::kViewDetails: {
-            std::lock_guard<std::mutex> lock(s_mutex);
-            s_pending_view_details_id = entry.recording_id;
+        case ItemAction::kEditTopics:
+            ShowEditTopicsModal(entry.recording_id);
             break;
-        }
         case ItemAction::kFollowUp: {
             const bool next_follow_up = !entry.follow_up;
             // Optimistic repaint, then persist; revert on failure.
@@ -303,16 +309,100 @@ bool HandleItemActionSelection(int selected_index)
         // is on screen -- which is this one, since the action modal opened over it. Syncing
         // again would repeat a full ListRecordings (every entry plus every transcript file,
         // off the SPI bus the panel shares) and repaint identical data twice.
-        case ItemAction::kTurnToTask:
-            (void)recording_archive_service::UpdateRecordingTag(
-                entry.recording_id, recording_archive_service::RecordingTag::kTask);
-            break;
         case ItemAction::kDelete:
             (void)recording_archive_service::DeleteRecording(entry.recording_id);
             break;
         case ItemAction::kClose:
         default:
             break;
+    }
+    return true;
+}
+
+void ShowEditTopicsModal(const std::string& recording_id)
+{
+    const topic_service::Snapshot snapshot = topic_service::GetSnapshot();
+    if (snapshot.topics.empty()) {
+        epaper_ui::ToastState toast = {};
+        toast.visible = true;
+        toast.body_text = "No tags yet - add one with the tag button";
+        (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+        return;
+    }
+    std::vector<std::string> current;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        current = s_item_topic_ids;
+    }
+    epaper_ui::SelectModalState modal = {};
+    modal.multi_select = true;
+    modal.title_text = "Edit topics";
+    std::vector<std::string> order;
+    for (const topic_service::Topic& topic : snapshot.topics) {
+        const bool checked = std::find(current.begin(), current.end(), topic.id) != current.end();
+        modal.items.push_back({.label_text = topic.name, .checked = checked});
+        order.push_back(topic.id);
+    }
+    modal.items.push_back({.label_text = "Done", .is_submit = true});
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_edit_topics_recording_id = recording_id;
+        s_edit_topics_ids = std::move(order);
+        s_edit_topics_pending = true;
+    }
+    const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_edit_topics_pending = false;
+        ESP_LOGW(kTag, "Show edit topics modal failed: %s", esp_err_to_name(err));
+    }
+}
+
+bool HandleTopicsSelectionSubmit(const std::vector<bool>& checked_items)
+{
+    std::string recording_id;
+    std::vector<std::string> order;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (!s_edit_topics_pending) {
+            return false;
+        }
+        s_edit_topics_pending = false;
+        recording_id.swap(s_edit_topics_recording_id);
+        order.swap(s_edit_topics_ids);
+    }
+    std::vector<std::string> selected;
+    for (size_t index = 0; index < order.size() && index < checked_items.size(); ++index) {
+        if (checked_items[index]) {
+            selected.push_back(order[index]);
+        }
+    }
+    (void)recording_archive_service::SetRecordingTopics(recording_id, selected);
+    return true;
+}
+
+bool ShowInfoModal()
+{
+    epaper_ui::SelectModalState modal = {};
+    modal.title_text = "How Notes work";
+    modal.body_text =
+        "- Every recording the AI does not file as a todo lands here.\n"
+        "- Notes are grouped by the day you recorded them.\n"
+        "- The AI tags each note; change the tag list with the tag button.\n"
+        "- Open a note to follow it up, change its topics or delete it.";
+    modal.items.push_back({"Got it"});
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_item_actions.clear();
+        s_item_actions.push_back(ItemAction::kClose);
+        s_item_actions_entry = {};
+        s_item_actions_pending = true;
+    }
+    const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_item_actions_pending = false;
+        return false;
     }
     return true;
 }

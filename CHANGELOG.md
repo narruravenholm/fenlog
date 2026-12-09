@@ -8,6 +8,18 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Added
+
+- Notes (Fenlog design, section 3): selecting a note opens a "Note" popup
+  with the full text, "Tag - day time" and Follow up / Edit topics / Delete;
+  rows show the note's tag instead of the record type; footer Home / Tag /
+  Info with a "How Notes work" popup. Shared footer Archive/Info/Tag buttons
+  and the select-modal body/meta text (identical to the Todos branch).
+
+### Removed
+
+- Notes item menu: "View details" and "Turn to task" (the AI files todos).
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens

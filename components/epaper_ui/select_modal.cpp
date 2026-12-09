@@ -1,6 +1,8 @@
 #include "epaper_ui/select_modal.h"
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
 #include "design_tokens.h"
 #include "epaper_ui/select_list.h"
@@ -14,10 +16,49 @@ constexpr int kMaxVisibleRows = 6;
 constexpr int kHorizontalPadding = design::spacing::k12;
 constexpr int kVerticalPadding = design::spacing::k12;
 constexpr int kTitleGap = design::spacing::k8;
+constexpr auto kBodyRole = design::TypographyRole::kLabelMedium;
+constexpr auto kMetaRole = design::TypographyRole::kLabelSmall;
+constexpr int kMaxBodyLines = 6;
+constexpr int kDetailGap = design::spacing::k4;
+constexpr int kDividerGap = design::spacing::k12;
 
-int TitleHeight(const SelectModalState& state)
+int ContentWidth(int portrait_width)
 {
-    return state.title_text.empty() ? 0 : LineHeight(kTitleRole);
+    return std::max(0, portrait_width - (2 * design::modal::kScreenInset) - (2 * kHorizontalPadding));
+}
+
+std::vector<std::string> BodyLines(const SelectModalState& state, int portrait_width)
+{
+    if (state.body_text.empty()) {
+        return {};
+    }
+    std::vector<std::string> lines =
+        WrapTextToWidth(kBodyRole, state.body_text, ContentWidth(portrait_width));
+    if (static_cast<int>(lines.size()) > kMaxBodyLines) {
+        lines.resize(kMaxBodyLines);
+        lines.back() = FitLabelText(kBodyRole, lines.back() + "...", ContentWidth(portrait_width));
+    }
+    return lines;
+}
+
+bool HasDetail(const SelectModalState& state)
+{
+    return !state.body_text.empty() || !state.meta_text.empty();
+}
+
+// Title + optional body/meta block + divider gap, i.e. everything above the action list.
+int TitleHeight(const SelectModalState& state, int portrait_width = 480)
+{
+    int height = state.title_text.empty() ? 0 : LineHeight(kTitleRole);
+    if (!HasDetail(state)) {
+        return height;
+    }
+    const int body_lines = static_cast<int>(BodyLines(state, portrait_width).size());
+    height += kDetailGap + (body_lines * LineHeight(kBodyRole));
+    if (!state.meta_text.empty()) {
+        height += kDetailGap + LineHeight(kMetaRole);
+    }
+    return height + kDividerGap;
 }
 
 int VisibleRowCount(const SelectModalState& state)
@@ -61,7 +102,7 @@ UiRect ListPanelBounds(int portrait_width, int portrait_height, const SelectModa
         return {};
     }
 
-    const int title_height = TitleHeight(state);
+    const int title_height = TitleHeight(state, portrait_width);
     const int title_gap = title_height > 0 && !state.items.empty() ? kTitleGap : 0;
     const int list_x = panel.x + kHorizontalPadding;
     const int list_width = std::max(0, panel.width - (2 * kHorizontalPadding));
@@ -81,7 +122,7 @@ UiRect SelectModalPanelBounds(int portrait_width,
     }
 
     const int width = std::max(0, portrait_width - (2 * design::modal::kScreenInset));
-    const int title_height = TitleHeight(state);
+    const int title_height = TitleHeight(state, portrait_width);
     const int title_gap = title_height > 0 ? kTitleGap : 0;
     const int body_height = BuildListStyle(width - (2 * kHorizontalPadding), VisibleRowCount(state))
                                 .panel_height;
@@ -184,6 +225,28 @@ void DrawSelectModal(uint8_t* framebuffer,
                            state.title_text,
                            kTitleRole,
                            design::color::kBlack);
+    }
+
+    if (HasDetail(state)) {
+        const int text_x = panel.x + kHorizontalPadding;
+        int y = panel.y + kVerticalPadding +
+                (state.title_text.empty() ? 0 : LineHeight(kTitleRole)) + kDetailGap;
+        for (const std::string& line : BodyLines(state, portrait_width)) {
+            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                               text_x, y, line, kBodyRole, design::color::kBlack);
+            y += LineHeight(kBodyRole);
+        }
+        if (!state.meta_text.empty()) {
+            y += kDetailGap;
+            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                               text_x, y,
+                               FitLabelText(kMetaRole, state.meta_text, ContentWidth(portrait_width)),
+                               kMetaRole, design::color::kTextSecondary);
+            y += LineHeight(kMetaRole);
+        }
+        FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                         {text_x, y + (kDividerGap / 2), ContentWidth(portrait_width), 1},
+                         design::color::kGrayMid);
     }
 
     const UiRect list_panel = ListPanelBounds(portrait_width, portrait_height, state);

@@ -24,6 +24,10 @@ public:
         bool has_audio_file = false;
         bool follow_up = false;
         bool follow_up_completed = false;
+        // For the "Note" popup: full transcript and "Tag - Today 09:30".
+        std::string full_text = {};
+        std::string meta_text = {};
+        std::vector<std::string> topic_ids = {};
     };
     using TimelineGroup = TimelineGroupFocus<TimelineEntry>::Group;
 
