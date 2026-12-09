@@ -68,7 +68,7 @@ epaper_ui::CardModalState BuildCardModalState(CardModalPurpose purpose)
     state.visible = true;
     switch (purpose) {
         case CardModalPurpose::kShutdownConfirm:
-            state.title_text = "Shut down device?";
+            state.title_text = "Shut down?";
             state.body_text = "Your device will power off. Do you want to continue?";
             state.action_labels = {"Cancel", "Shut down"};
             break;

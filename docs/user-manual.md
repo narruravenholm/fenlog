@@ -372,11 +372,12 @@ on the Home screen in one step rather than needing a second press.
 
 **The lock screen itself** shows, at a glance:
 - The current weekday and date.
-- A **"TO-DO"** heading — or **"TO-DO - N PENDING"** if you have pending
-  Todos — followed by up to five of them (anything flagged as a
-  follow-up is shown first). If there are more than five, you'll see a
-  "+N more pending" line instead of a longer list. If you're all caught
-  up, it just says so.
+- A **"TO-DO"** heading followed by up to eight pending Todos, one line
+  each (anything flagged as a follow-up is shown first). If there are more
+  than eight, a "+N more pending" line follows. If you're all caught up,
+  a sparkle and "All caught up" show in the middle of the screen.
+- A short black mark on the right edge, next to the PWR key, as a hint
+  where to press.
 
 **Auto-sleep** (when you're not locked, but the device has just been left
 alone): after about 3 minutes of no motion, the screen goes to sleep —
@@ -388,7 +389,7 @@ disconnects WiFi; press the Record button or PWR to wake it back up.
 ## Shutting down and charging
 
 **Shutting down**: hold PWR for about a second. A confirmation appears —
-"Your device will power off. Do you want to continue?" — with **Cancel**
+"Shut down?" — with **Cancel**
 and **Shut down** options. Confirming powers the device off. If it's
 plugged into USB power at the time, it'll actually stay on until you
 unplug the cable — shutting down and unplugging together is what fully

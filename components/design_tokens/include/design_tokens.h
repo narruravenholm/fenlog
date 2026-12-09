@@ -205,12 +205,13 @@ inline constexpr int kDividerSectionGap = spacing::k16;
 // Gap below the heading (or empty-state line), above the first todo row.
 inline constexpr int kHeadingRowGap = spacing::k12;
 // Gap between each todo row, and between the last row and the "+N more" line.
-inline constexpr int kRowGap = spacing::k16;
+inline constexpr int kRowGap = spacing::k12;
 inline constexpr int kCheckboxSize = icon::k32;
 inline constexpr int kCheckboxTextGap = spacing::k12;
 // Extra leading between a single todo's own wrapped lines.
 inline constexpr int kWrapLineGap = spacing::k4;
-inline constexpr int kMaxWrapLinesPerTodo = 3;
+// Design: 8 one-line rows (48 px pitch) fit above the lock icon.
+inline constexpr int kMaxWrapLinesPerTodo = 1;
 
 inline constexpr int kLockIconSize = spacing::k72;
 inline constexpr int kLockIconBottomMargin = spacing::k48;

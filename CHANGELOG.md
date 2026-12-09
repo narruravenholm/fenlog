@@ -8,6 +8,13 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Changed
+
+- Lock & power (Fenlog design, section 11): the lock screen lists up to
+  eight one-line todos under a plain "TO-DO" heading with "+N more pending"
+  below, a centred sparkle "All caught up" state, and a PWR hint tab on the
+  right edge. The shutdown popup is titled "Shut down?" (Cancel first).
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens
