@@ -8,6 +8,15 @@ via `git log`, not backfilled here.
 
 ## [Unreleased]
 
+### Changed
+
+- Design system (Fenlog design, section 14): tokens follow the Design
+  master: new `layout` (480x800 frame, 16 px margins, status bar 44, footer
+  at 726, content cut at 712, radius 4, borders 2/1) and `popup` (400 wide,
+  8 px shadow) groups; pill toggles 60x30 with a 22 px knob, 6 px progress
+  bars and scrollbar thumbs, black scrollbar thumb on a light-grey track,
+  36 px footer icons.
+
 ### Removed
 
 - On-device playback of recordings. After a recording, the tag menu opens
