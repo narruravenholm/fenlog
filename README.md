@@ -1,8 +1,12 @@
-# Chroninkle Product Introduction
+<p align="center"><img src="assets/logos/fenlog-logo.png" alt="Fenlog" width="420"></p>
 
-![Chroninkle](assets/logos/chroninkle-logo.png)
+<p align="center"><b>Big ears for small thoughts.</b><br>A voice-first thought log on always-on e-paper.</p>
 
-Chroninkle is a place to capture your thoughts — whether it's an idea, a to-do, or just a note. Record what's on your mind at that light-bulb moment, before it slips away, and Chroninkle helps you organize it afterward. With Gemini, your recordings are transcribed automatically, and you can ask for a written summary of your Notes or Todos any time. Everything is stored on your SD card.
+# Fenlog
+
+Like a fennec fox, Fenlog listens closely and stays quiet.
+
+Fenlog is a place to capture your thoughts — whether it's an idea, a to-do, or just a note. Record what's on your mind at that light-bulb moment, before it slips away, and Fenlog helps you organize it afterward. With Gemini, your recordings are transcribed automatically, and you can ask for a written summary of your Notes or Todos any time. Everything is stored on your SD card.
 
 It runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com/ESP32-S3-ePaper-3.97), so your thoughts live on a quiet, always-on screen you can place anywhere — a constant, low-interruption reminder instead of one more notification buried in your phone.
 
@@ -10,7 +14,7 @@ For the full walkthrough of every screen and control, see the [user manual](docs
 
 ## One-Sentence Positioning
 
-**Chroninkle is a voice-first thought-capture companion on always-on ePaper: record ideas, to-dos, and notes in the moment, let Gemini transcribe them and summarize what matters on demand, and keep your pending todos in view even when the screen is locked or off.**
+**Fenlog is a voice-first thought-capture companion on always-on ePaper: record ideas, to-dos, and notes in the moment, let Gemini transcribe them and summarize what matters on demand, and keep your pending todos in view even when the screen is locked or off.**
 
 ## What It Is Suitable For
 
@@ -38,7 +42,7 @@ Recordings, transcripts, and summaries are stored locally on the device's SD car
 
 ### 4. Follow Up on Tasks and Notes
 
-Mark a task or note as a follow-up to keep it on your radar. Chroninkle helps you stay on track and focused on what actually needs doing next.
+Mark a task or note as a follow-up to keep it on your radar. Fenlog helps you stay on track and focused on what actually needs doing next.
 
 ### 5. Your Pending Todos, Visible at a Glance
 
@@ -54,7 +58,7 @@ Tag a Note, Idea, or Todo with a topic — a project name, say — independent o
 
 ### 8. Read Your Own Text Files
 
-Copy plain `.txt` files onto the SD card's `books` folder and read them right on the device. Chroninkle remembers your page in each book, so picking one back up continues where you left off.
+Copy plain `.txt` files onto the SD card's `books` folder and read them right on the device. Fenlog remembers your page in each book, so picking one back up continues where you left off.
 
 ## Typical Applications
 
@@ -72,11 +76,11 @@ Copy plain `.txt` files onto the SD card's `books` folder and read them right on
 
 ## Brief Specifications
 
-Chroninkle runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com/ESP32-S3-ePaper-3.97).
+Fenlog runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com/ESP32-S3-ePaper-3.97).
 
 | Item | Information |
 | --- | --- |
-| Product Name | Chroninkle (on ESP32-S3-ePaper-3.97) |
+| Product Name | Fenlog (on ESP32-S3-ePaper-3.97) |
 | Product Type | Voice-capture notes app on an ePaper terminal |
 | MCU | ESP32-S3R8, dual-core Xtensa LX7 up to 240MHz |
 | Memory | 8MB PSRAM, 16MB flash |
@@ -89,11 +93,11 @@ Chroninkle runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.c
 | Storage | microSD card (recordings, transcripts, summaries, `.txt` books) |
 | AI | Gemini (cloud) transcription and summarization, over Wi-Fi |
 
-The board also carries an SHTC3 temperature/humidity sensor on the shared I2C bus. Chroninkle does not currently read it.
+The board also carries an SHTC3 temperature/humidity sensor on the shared I2C bus. Fenlog does not currently read it.
 
 ## Controls
 
-Chroninkle is driven entirely by three physical controls: a rocker, the Record button, and the PWR button. There is no touchscreen.
+Fenlog is driven entirely by three physical controls: a rocker, the Record button, and the PWR button. There is no touchscreen.
 
 | Control | Action |
 | --- | --- |
@@ -111,16 +115,19 @@ See the [user manual](docs/user-manual.md) for how these controls apply on every
 
 ## Product Value Summary
 
-The value of Chroninkle is a quiet, always-visible place to catch your thoughts and keep the important ones in front of you. Instead of losing an idea to a forgotten note app or burying a task in a notification stream, you speak it in the moment, let Gemini turn it into clean text and a summary, and keep everything private on your SD card.
+The value of Fenlog is a quiet, always-visible place to catch your thoughts and keep the important ones in front of you. Instead of losing an idea to a forgotten note app or burying a task in a notification stream, you speak it in the moment, let Gemini turn it into clean text and a summary, and keep everything private on your SD card.
 
 Tasks and notes become follow-ups so you stay on track. Your pending todos stay visible at a glance on the lock screen — even locked, asleep, or shut down — and the follow-ups you've flagged are always a button away as stickies: together, a steady, low-interruption view of what's next.
 
 ## License and Attribution
 
-Chroninkle is licensed under the [GNU GPLv3](LICENSE): Copyright (C) 2026 Alex Vong ([ALXV](https://github.com/alxv2016)), Copyright (C) 2026 Craig Richards ([mach1na](https://github.com/mach1na)).
+Fenlog is a fork of [Chroninkle](https://github.com/mach1na/chroninkle) and is licensed under the [GNU GPLv3](LICENSE), like the projects it builds on:
 
-Chroninkle was renamed from **Followup**, this project's own name through [version 0.5.0](CHANGELOG.md) — the boot screen still credits that name on a "Based on" line rather than dropping it. Followup was itself a fork of [ALXV's folloup-sticky](https://github.com/alxv2016/folloup-sticky), whose `main` branch targets SeeedStudio's reTerminal Sticky and which also has a `folloup-waveshare` branch porting it to the Waveshare ESP32-S3-ePaper-3.97; this fork built on that Waveshare work and made it the primary target going forward. Thank you to ALXV for the original design and implementation this project builds on.
+- Copyright (C) 2026 Alex Vong ([ALXV](https://github.com/alxv2016)), original Followup / folloup-sticky design and implementation
+- Copyright (C) 2026 Craig Richards ([mach1na](https://github.com/mach1na)), Chroninkle and the Waveshare port
 
-The rename is still in progress — the GitHub repo, build/config identifiers, and some internal docs still say Followup/Folloup under the hood (tracked in `docs/todo.md`).
+Lineage: [folloup-sticky](https://github.com/alxv2016/folloup-sticky) (reTerminal Sticky, plus a `folloup-waveshare` branch) → Followup → Chroninkle → **Fenlog**. The boot screen keeps a "Based on" credit for the earlier names. Thank you to ALXV and mach1na for the work this project builds on.
+
+The rename to Fenlog is in progress: build/config identifiers (`CONFIG_CHRONINKLE_*`, the project name) and many internal docs still say Chroninkle or Followup.
 
 The on-device UI's bitmap fonts are generated from [Inter](https://github.com/rsms/inter), © The Inter Project Authors, licensed under the [SIL Open Font License 1.1](fonts/OFL.txt).
