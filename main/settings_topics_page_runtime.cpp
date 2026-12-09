@@ -1,11 +1,15 @@
 #include "settings_topics_page_runtime.h"
 
+#include <ctime>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include "esp_log.h"
 #include "overlay_runtime.h"
+#include "recording_archive_service.h"
+#include "recording_session_service.h"
 #include "page_navigation/navigation_model.h"
 #include "page_navigation/page_focus_projection.h"
 #include "settings_topics_page_coordinator.h"
@@ -21,6 +25,10 @@ enum class ItemAction : uint8_t {
     kRename,
     kDelete,
     kClose,
+    kKeep,          // suggested -> used
+    kRemove,        // suggested -> deleted now
+    kKeepUsing,     // pending delete -> used again
+    kPendingDelete, // used -> pending delete (gone after a day)
 };
 
 enum class KeyboardMode : uint8_t {
@@ -244,8 +252,18 @@ void ResetFocus()
 
 esp_err_t SyncFromTopicService(bool request_refresh_if_active)
 {
+    // Pending deletes older than a day go for good (C4), then count entries per tag.
+    (void)topic_service::PurgeExpiredPendingDeletes(static_cast<int64_t>(std::time(nullptr)));
+    std::map<std::string, int> counts;
+    for (const recording_archive_service::RecordingEntry& entry :
+         recording_archive_service::ListRecordings()) {
+        for (const std::string& id : entry.metadata.topic_ids) {
+            ++counts[id];
+        }
+    }
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        s_coordinator.SetEntryCounts(std::move(counts));
         s_coordinator.Sync(CurrentTopicCount());
     }
     const bool active =
@@ -266,16 +284,33 @@ bool ShowItemActionsModal()
         if (index < 0 || index >= static_cast<int>(snapshot.topics.size())) {
             return false;
         }
-        s_item_actions_topic_id = snapshot.topics[static_cast<size_t>(index)].id;
-        s_item_actions_topic_name = snapshot.topics[static_cast<size_t>(index)].name;
+        const topic_service::Topic& topic = snapshot.topics[static_cast<size_t>(index)];
+        s_item_actions_topic_id = topic.id;
+        s_item_actions_topic_name = topic.name;
         s_item_actions.clear();
         modal.title_text = s_item_actions_topic_name;
-        modal.items.push_back({"Rename"});
-        s_item_actions.push_back(ItemAction::kRename);
-        modal.items.push_back({"Delete"});
-        s_item_actions.push_back(ItemAction::kDelete);
-        modal.items.push_back({"Close"});
-        s_item_actions.push_back(ItemAction::kClose);
+        const auto add = [&modal](const char* label, ItemAction action) {
+            modal.items.push_back({label});
+            s_item_actions.push_back(action);
+        };
+        // Design "topic suggested" / "topic pending delete" popups; safe choice first.
+        if (topic.suggested) {
+            modal.meta_text = "Suggested by the AI";
+            modal.body_text = "Keep = the AI uses it from now on.";
+            add("Keep", ItemAction::kKeep);
+            add("Remove", ItemAction::kRemove);
+        } else if (topic.pending_delete_since > 0) {
+            modal.meta_text = "Pending delete";
+            modal.body_text = "Deleted a day after you chose it; its entries lose this tag.";
+            add("Keep using", ItemAction::kKeepUsing);
+            add("Delete now", ItemAction::kDelete);
+        } else {
+            modal.meta_text = "Used by the AI";
+            modal.body_text = "Pending delete: the AI stops using it now, it is gone in a day.";
+            add("Keep using", ItemAction::kClose);
+            add("Rename", ItemAction::kRename);
+            add("Pending delete", ItemAction::kPendingDelete);
+        }
         modal.selected_index = 0;
         s_item_actions_pending = true;
     }
@@ -326,6 +361,17 @@ bool HandleItemActionSelection(int selected_index)
             }
             break;
         }
+        case ItemAction::kKeep:
+        case ItemAction::kKeepUsing:
+            (void)topic_service::SetState(topic_id, false, 0);
+            break;
+        case ItemAction::kRemove:
+            (void)topic_service::Delete(topic_id);
+            break;
+        case ItemAction::kPendingDelete:
+            (void)topic_service::SetState(topic_id, false,
+                                          static_cast<int64_t>(std::time(nullptr)));
+            break;
         case ItemAction::kClose:
         default:
             break;
@@ -334,6 +380,17 @@ bool HandleItemActionSelection(int selected_index)
 }
 
 void HandleNewTopicActivated()
+{
+    // "+ Add by voice": the next recording becomes a tag (transcribed and shortened to a name)
+    // instead of a note.
+    recording_session_service::ArmTopicCapture();
+    epaper_ui::ToastState toast = {};
+    toast.visible = true;
+    toast.body_text = "Hold the mic and say the tag";
+    (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+}
+
+[[maybe_unused]] void ShowNewTopicKeyboard()
 {
     epaper_ui::KeyboardState keyboard_state = {};
     keyboard_state.visible = true;

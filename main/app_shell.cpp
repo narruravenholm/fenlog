@@ -1263,6 +1263,15 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
 
     switch (event.snapshot.phase) {
         case recording_session_service::Phase::kAwaitingTagSelection: {
+            // "+ Add by voice" armed on the tag list: file this take as a topic directly.
+            // This handler runs under the session lock, so submit from the worker task.
+            if (recording_session_service::ConsumeTopicCaptureArmed()) {
+                gemini_service::RunOnWorker([]() {
+                    (void)recording_session_service::SubmitTagSelection(
+                        recording_session_service::TopicOptionIndex());
+                });
+                break;
+            }
             time_page_runtime::ClearPendingSelectModal();
             settings_todos_page_runtime::ClearPendingSelectModal();
             const esp_err_t err =

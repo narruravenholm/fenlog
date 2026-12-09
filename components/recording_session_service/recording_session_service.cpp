@@ -415,6 +415,30 @@ const std::array<TagOption, 5>& TagOptions()
     return kTagOptions;
 }
 
+namespace {
+std::atomic<bool> s_topic_capture_armed{false};
+}  // namespace
+
+void ArmTopicCapture()
+{
+    s_topic_capture_armed.store(true, std::memory_order_relaxed);
+}
+
+bool ConsumeTopicCaptureArmed()
+{
+    return s_topic_capture_armed.exchange(false, std::memory_order_relaxed);
+}
+
+int TopicOptionIndex()
+{
+    for (size_t index = 0; index < kTagOptions.size(); ++index) {
+        if (kTagOptions[index].is_topic) {
+            return static_cast<int>(index);
+        }
+    }
+    return -1;
+}
+
 bool BeginArchivedTranscription(const std::string& recording_id)
 {
     if (Init() != ESP_OK || recording_id.empty()) {

@@ -75,6 +75,11 @@ via `git log`, not backfilled here.
   cards instead of a list. Cards get grey 72 px action tiles Close / Delete /
   previous / next and a "1 / 4" counter; Delete unpins the follow-up. With no
   follow-ups the card shows "All caught up - No follow-ups pinned".
+- Topics (Fenlog design, section 7): tags can be "suggested by the AI" or
+  "pending delete" (removed one day later, C4). The tag list shows entry
+  counts and state; per-state popups Keep / Remove, Keep using / Rename /
+  Pending delete, Keep using / Delete now. "+ Add by voice" turns the next
+  recording into a tag. `topic_service::CreateSuggested` for the AI.
 
 ### Removed
 

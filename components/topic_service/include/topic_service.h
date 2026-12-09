@@ -16,7 +16,14 @@ struct Topic {
     std::string id = {};
     std::string name = {};
     int64_t created_unix_seconds = 0;
+    // Added by the AI and not confirmed yet (design "SUGGESTED BY THE AI").
+    bool suggested = false;
+    // Set when the user picks "Pending delete": the AI stops using it now, and the topic is
+    // removed for good one day later (entries then simply have no topic).
+    int64_t pending_delete_since = 0;
 };
+
+inline constexpr int64_t kPendingDeleteSeconds = 24 * 60 * 60;
 
 struct Snapshot {
     bool initialized = false;
@@ -48,6 +55,14 @@ bool Rename(const std::string& id, const std::string& name);
 // orphaned reference; readers resolve ids against GetSnapshot().topics and simply skip one that
 // isn't there, so no sidecar rewrite is needed. Returns false if the id isn't found.
 bool Delete(const std::string& id);
+
+// Creates a topic marked as an AI suggestion. Returns its id, or "" on failure.
+std::string CreateSuggested(const std::string& name);
+// Updates the suggested / pending-delete state of one topic and persists the registry.
+bool SetState(const std::string& id, bool suggested, int64_t pending_delete_since);
+// Deletes every topic whose pending delete started at least kPendingDeleteSeconds before
+// now_unix_seconds. Returns how many were removed. SD I/O on the caller's task.
+int PurgeExpiredPendingDeletes(int64_t now_unix_seconds);
 
 }  // namespace topic_service
 
