@@ -75,9 +75,32 @@ void DrawBookListPage(uint8_t* framebuffer,
     DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                        title_x, title_y, state.title_text, kTitleRole, design::color::kBlack);
 
-    DrawSelectList(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                   layout.books_list.x, layout.books_list.y, state.books_list,
-                   ListStyle(layout.books_list.width, layout.books_list.height));
+    if (state.show_empty) {
+        // Design "Books - empty": how to get books onto the card over USB (OTG).
+        static constexpr const char* kSteps[] = {
+            "1. Plug the device into a computer",
+            "   with USB.",
+            "2. Settings > Storage > USB mode.",
+            "3. Copy .txt files into the Books",
+            "   folder (subfolders work too).",
+            "4. Leave USB mode - they show here.",
+        };
+        int y = layout.books_list.y + 16;
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                           title_x, y, "No books yet", design::TypographyRole::kLabelLargeBlack,
+                           design::color::kBlack);
+        y += LineHeight(design::TypographyRole::kLabelLargeBlack) + 16;
+        for (const char* line : kSteps) {
+            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
+                               portrait_height, title_x, y, line,
+                               design::TypographyRole::kLabelSmall, design::color::kBlack);
+            y += LineHeight(design::TypographyRole::kLabelSmall) + 4;
+        }
+    } else {
+        DrawSelectList(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                       layout.books_list.x, layout.books_list.y, state.books_list,
+                       ListStyle(layout.books_list.width, layout.books_list.height));
+    }
 
     DrawGlobalFooter(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                      footer_state);

@@ -28,6 +28,8 @@ void ResetFocus();
 // Called when a book row is activated: opens its actions menu (Continue reading / Start
 // from the beginning / Delete). Returns false if no book is focused.
 bool ShowItemActionsModal();
+// Back inside a subfolder goes up one level. Returns false at the top (Books) level.
+bool ExitFolder();
 // Routes a select_modal submission back to whichever action was chosen. Returns false if
 // this page didn't open the modal, so app_shell's submit chain can try the next page.
 bool HandleItemActionSelection(int selected_index);

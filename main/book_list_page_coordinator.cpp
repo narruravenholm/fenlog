@@ -58,9 +58,13 @@ epaper_ui::BookListPageState BookListPageCoordinator::BuildState(
 
     const int focused_index = FocusedBookIndex();
     state.books_list.items.reserve(books.size());
+    // Folders read "Name  >" (chevron); books use the display-title rule.
     for (const text_reader_service::BookEntry& book : books) {
-        state.books_list.items.push_back({.label_text = book.filename});
+        state.books_list.items.push_back(
+            {.label_text = text_reader_service::DisplayTitle(book.filename) +
+                           (book.is_folder ? "  >" : "")});
     }
+    state.show_empty = books.empty();
     state.books_list.focused = focused_index >= 0;
     state.books_list.active = focused_index >= 0;
     state.books_list.selected_item_index =

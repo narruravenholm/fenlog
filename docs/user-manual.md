@@ -316,7 +316,11 @@ The Home screen's **Books** item opens a simple on-device reader for plain
 `.txt` files — copy them onto the SD card's `books` folder (over USB mass
 storage, from Settings > Storage) and they'll show up here.
 
-- Selecting **Books** shows the list of `.txt` files found in that folder.
+- Selecting **Books** shows the books and subfolders in that folder. Titles
+  are tidied for display: `notes-from-berlin.txt` shows as "Notes From
+  Berlin" (the file itself is not renamed). A subfolder shows with a `>`;
+  select it to open it ("Books > Classics"), tap the Record button to go
+  back up. With no books, the page explains how to copy some over USB.
   Tilt the rocker to move between them, and select one to open a menu with:
   - **Continue reading** — opens the book at the page you last left it on.
   - **Start from the beginning** — opens the book at page one, overwriting
@@ -332,8 +336,8 @@ storage, from Settings > Storage) and they'll show up here.
   including right after reopening it — not just through pages turned in the
   current session. Reopening a book you've read a long way into may take a
   moment to open while it re-figures out where earlier pages started.
-- The reader only looks in that one folder (no subfolders), and only reads
-  `.txt` files — other formats aren't supported.
+- The reader only reads `.txt` files — other formats aren't supported.
+  Articles need a Fenlog server and are not shown without one.
 
 ## Settings
 

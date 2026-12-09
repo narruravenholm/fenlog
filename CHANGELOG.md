@@ -80,6 +80,11 @@ via `git log`, not backfilled here.
   counts and state; per-state popups Keep / Remove, Keep using / Rename /
   Pending delete, Keep using / Delete now. "+ Add by voice" turns the next
   recording into a tag. `topic_service::CreateSuggested` for the AI.
+- Reading (Fenlog design, section 8): Books subfolders (listed first with
+  ">", "Books > Folder" title, back goes up), display titles from file
+  names ("notes-from-berlin.txt" -> "Notes From Berlin", display only), and
+  a "No books yet" page with the USB copy steps. Articles stay hidden without
+  a server (C16).
 
 ### Removed
 

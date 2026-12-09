@@ -84,10 +84,44 @@ esp_err_t Init()
     return ESP_FAIL;
 }
 
+std::string DisplayTitle(const std::string& filename)
+{
+    std::string name = filename;
+    const size_t slash = name.find_last_of('/');
+    if (slash != std::string::npos) {
+        name = name.substr(slash + 1);
+    }
+    if (HasTxtExtension(name)) {
+        name.resize(name.size() - 4);
+    }
+    bool word_start = true;
+    for (char& c : name) {
+        if (c == '-' || c == '_') {
+            c = ' ';
+        }
+        if (c == ' ') {
+            word_start = true;
+        } else if (word_start) {
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            word_start = false;
+        }
+    }
+    return name;
+}
+
 std::vector<BookEntry> ListBooks()
 {
+    return ListFolder({});
+}
+
+std::vector<BookEntry> ListFolder(const std::string& subfolder)
+{
     std::vector<BookEntry> books;
-    const std::string folder = FolderPath();
+    std::vector<BookEntry> folders;
+    const std::string folder = subfolder.empty() ? FolderPath() : JoinPath(FolderPath(), subfolder);
+    const auto relative = [&subfolder](const std::string& name) {
+        return subfolder.empty() ? name : subfolder + "/" + name;
+    };
 
     errno = 0;
     DIR* dir = opendir(folder.c_str());
@@ -109,23 +143,34 @@ std::vector<BookEntry> ListBooks()
         }
 
         const std::string name = entry->d_name;
-        if (IsHiddenName(name) || !HasTxtExtension(name)) {
+        if (IsHiddenName(name)) {
             continue;
         }
 
         struct stat st = {};
-        if (stat(JoinPath(folder, name).c_str(), &st) != 0 || S_ISDIR(st.st_mode)) {
+        if (stat(JoinPath(folder, name).c_str(), &st) != 0) {
+            continue;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            folders.push_back({.filename = relative(name), .size_bytes = 0, .is_folder = true});
+            continue;
+        }
+        if (!HasTxtExtension(name)) {
             continue;
         }
 
-        books.push_back({.filename = name, .size_bytes = static_cast<uint64_t>(st.st_size)});
+        books.push_back(
+            {.filename = relative(name), .size_bytes = static_cast<uint64_t>(st.st_size)});
     }
     closedir(dir);
 
-    std::sort(books.begin(), books.end(), [](const BookEntry& lhs, const BookEntry& rhs) {
+    const auto by_name = [](const BookEntry& lhs, const BookEntry& rhs) {
         return lhs.filename < rhs.filename;
-    });
-    return books;
+    };
+    std::sort(folders.begin(), folders.end(), by_name);
+    std::sort(books.begin(), books.end(), by_name);
+    folders.insert(folders.end(), books.begin(), books.end());
+    return folders;
 }
 
 size_t ReadChunk(const std::string& filename, size_t offset, char* buffer, size_t length)

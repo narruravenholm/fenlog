@@ -104,7 +104,7 @@ bool BookReaderPageCoordinator::TurnPage(int delta, int portrait_width, int port
 epaper_ui::BookReaderPageState BookReaderPageCoordinator::BuildState() const
 {
     epaper_ui::BookReaderPageState state = {};
-    state.title_text = filename_;
+    state.title_text = text_reader_service::DisplayTitle(filename_);
     state.page_lines = page_lines_;
     state.page_number = page_number_;
     return state;

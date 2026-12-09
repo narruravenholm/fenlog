@@ -11,9 +11,17 @@
 namespace text_reader_service {
 
 struct BookEntry {
+    // Path relative to the book folder ("Dracula.txt" or "Classics/Dracula.txt"); for a
+    // folder entry, the folder's relative path.
     std::string filename = {};
     uint64_t size_bytes = 0;
+    bool is_folder = false;
 };
+
+// Display title from a file name (design rule, display only; the file is never renamed):
+// drop ".txt" and any folder part, "-"/"_" become spaces, every word starts upper-case.
+// "notes-from-berlin.txt" -> "Notes From Berlin".
+std::string DisplayTitle(const std::string& filename);
 
 // Ensures the configured book folder exists on the SD card. Safe to call repeatedly, and
 // safe to call when the card isn't mounted yet -- the next mount just leaves the folder
@@ -25,6 +33,9 @@ esp_err_t Init();
 // missing or the card isn't mounted -- not an error the caller needs to distinguish from
 // "no books yet".
 std::vector<BookEntry> ListBooks();
+// Entries of one subfolder ("" = the book folder itself): subfolders first (is_folder), then
+// .txt books, each by name. Filenames come back relative to the book folder.
+std::vector<BookEntry> ListFolder(const std::string& subfolder);
 
 // Reads up to `length` bytes of `filename` (a bare filename from ListBooks, resolved
 // against the configured folder) starting at `offset` into `buffer`. Returns the number

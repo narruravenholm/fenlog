@@ -12,10 +12,13 @@ namespace epaper_ui {
 
 struct BookListPageState {
     int navigation_focus_index = -1;
-    std::string_view title_text = "Books";
+    // "Books", or "Books > Folder" inside a subfolder.
+    std::string title_text = "Books";
     // One row per .txt file in the configured folder (label_text = filename). Picking one
     // opens the reader at that book's saved (or start-of-file) position.
     SelectListState books_list = {};
+    // Shown instead of the list when the folder has no books (design "Books - empty").
+    bool show_empty = false;
 
     bool operator==(const BookListPageState& other) const = default;
 };
