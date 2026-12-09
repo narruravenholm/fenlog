@@ -1223,6 +1223,14 @@ FocusMoveResult ApplyBookListMoveResult(const page_actions::FocusMoveOutcome& ou
 ButtonResult HandleBookListButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ButtonResult result = {};
+    // Back inside a subfolder returns to the parent folder.
+    if (button_service::IsBackGesture(event)) {
+        if (book_list_page_runtime::ExitFolder()) {
+            result.handled = true;
+            result.interaction_result = MakeConsumedResult(true);
+        }
+        return result;
+    }
     if (!button_service::IsSelectButton(event.button)) {
         return result;
     }

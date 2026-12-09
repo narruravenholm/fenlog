@@ -30,6 +30,8 @@ BookListPageCoordinator s_coordinator = {};
 // than on every render, matching the "browse a single fixed folder" scope (no live file-add
 // notifications to react to).
 std::vector<text_reader_service::BookEntry> s_books = {};
+// Subfolder being browsed ("" = the Books folder itself).
+std::string s_folder = {};
 bool s_pending_reader = false;
 std::string s_pending_filename;
 
@@ -88,7 +90,11 @@ bool FooterProjectionChangedForFocusIndexes(int old_focus_index, int new_focus_i
 
 epaper_ui::BookListPageState BuildStateLocked()
 {
-    return s_coordinator.BuildState(s_books);
+    epaper_ui::BookListPageState state = s_coordinator.BuildState(s_books);
+    if (!s_folder.empty()) {
+        state.title_text = "Books > " + text_reader_service::DisplayTitle(s_folder);
+    }
+    return state;
 }
 
 }  // namespace
@@ -179,15 +185,33 @@ void ResetFocus()
     footer_runtime::ProjectionState projection = {};
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        s_books = text_reader_service::ListBooks();
+        s_books = text_reader_service::ListFolder(s_folder);
         s_coordinator.Show(static_cast<int>(s_books.size()));
         projection = BuildFooterProjectionStateLocked();
     }
     footer_runtime::SetProjectionState(projection);
 }
 
+bool ExitFolder()
+{
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_folder.empty()) {
+            return false;
+        }
+        const size_t slash = s_folder.find_last_of('/');
+        s_folder = slash == std::string::npos ? std::string() : s_folder.substr(0, slash);
+        s_books = text_reader_service::ListFolder(s_folder);
+        s_coordinator.Show(static_cast<int>(s_books.size()));
+    }
+    footer_runtime::SetProjectionState(BuildFooterProjectionState());
+    (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+    return true;
+}
+
 bool ShowItemActionsModal()
 {
+    bool folder_changed = false;
     epaper_ui::SelectModalState modal = {};
     {
         std::lock_guard<std::mutex> lock(s_mutex);
@@ -195,19 +219,33 @@ bool ShowItemActionsModal()
         if (index < 0 || index >= static_cast<int>(s_books.size())) {
             return false;
         }
-        s_item_actions_filename = s_books[static_cast<size_t>(index)].filename;
-        s_item_actions.clear();
-        modal.title_text = s_item_actions_filename;
-        modal.items.push_back({"Continue reading"});
-        s_item_actions.push_back(ItemAction::kContinueReading);
-        modal.items.push_back({"Start from the beginning"});
-        s_item_actions.push_back(ItemAction::kStartFromBeginning);
-        modal.items.push_back({"Delete"});
-        s_item_actions.push_back(ItemAction::kDelete);
-        modal.items.push_back({"Close"});
-        s_item_actions.push_back(ItemAction::kClose);
-        modal.selected_index = 0;
-        s_item_actions_pending = true;
+        const text_reader_service::BookEntry& book = s_books[static_cast<size_t>(index)];
+        if (book.is_folder) {
+            // A folder opens in place: browse its books (back goes up again).
+            s_folder = book.filename;
+            s_books = text_reader_service::ListFolder(s_folder);
+            s_coordinator.Show(static_cast<int>(s_books.size()));
+            folder_changed = true;
+        } else {
+            s_item_actions_filename = book.filename;
+            s_item_actions.clear();
+            modal.title_text = text_reader_service::DisplayTitle(s_item_actions_filename);
+            modal.items.push_back({"Continue reading"});
+            s_item_actions.push_back(ItemAction::kContinueReading);
+            modal.items.push_back({"Start from the beginning"});
+            s_item_actions.push_back(ItemAction::kStartFromBeginning);
+            modal.items.push_back({"Delete"});
+            s_item_actions.push_back(ItemAction::kDelete);
+            modal.items.push_back({"Close"});
+            s_item_actions.push_back(ItemAction::kClose);
+            modal.selected_index = 0;
+            s_item_actions_pending = true;
+        }
+    }
+    if (folder_changed) {
+        footer_runtime::SetProjectionState(BuildFooterProjectionState());
+        (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+        return true;
     }
     const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
