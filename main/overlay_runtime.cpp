@@ -12,6 +12,9 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "page_navigation/roving_focus.h"
+#include "phone_input_service.h"
+#include "qr_encoder.h"
+#include "wifi_service.h"
 #include "shared_page_interactions.h"
 #include "ui_refresh_runtime.h"
 
@@ -746,10 +749,69 @@ esp_err_t DismissSelectModal()
     return SyncOverlayState(true, refresh_policy);
 }
 
+namespace {
+
+// Text from the phone page (esp_timer task): submit it like the keyboard's Done key.
+void HandlePhoneText(const std::string& text, void*)
+{
+    KeyboardEventHandler handler = nullptr;
+    void* context = nullptr;
+    epaper_ui::KeyboardState callback_state = {};
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        if (!s_initialized || !s_keyboard_state.visible || !s_keyboard_state.phone.active) {
+            return;
+        }
+        callback_state = s_keyboard_state;
+        callback_state.input.value_text = text.substr(0, callback_state.input.max_length);
+        handler = s_keyboard_event_handler;
+        context = s_keyboard_event_context;
+        s_keyboard_state = {};
+        s_keyboard_event_handler = nullptr;
+        s_keyboard_event_context = nullptr;
+        AdvanceOverlayInteractionGenerationLocked();
+    }
+    phone_input_service::End();
+    (void)SyncOverlayState(true);
+    if (handler != nullptr) {
+        handler(callback_state, epaper_ui::KeyboardIntent::kSubmit, context);
+    }
+}
+
+// Design C20: no on-screen keyboard. With Wi-Fi (or the setup hotspot) up, the field is typed on
+// a phone instead; only without any network does the key grid remain as a fallback.
+void TryStartPhoneInput(epaper_ui::KeyboardState* state)
+{
+    const bool access_point = wifi_service::IsAccessPointMode();
+    if (!access_point && !wifi_service::IsConnected()) {
+        return;
+    }
+    const std::string field =
+        !state->input.label_text.empty() ? state->input.label_text : state->title_text;
+    phone_input_service::Session session = {};
+    // The setup portal owns port 80 while the hotspot is on.
+    const uint16_t port = access_point ? 8080 : 80;
+    if (phone_input_service::Begin(field, port, &HandlePhoneText, nullptr, &session) != ESP_OK) {
+        return;
+    }
+    state->phone.active = true;
+    state->phone.url_text = session.url;
+    state->phone.ip_text = session.ip_text;
+    state->phone.code_text = session.code;
+    // The QR carries the IP address: phones do not all resolve ".local" names.
+    const qr_encoder::QrMatrix matrix = qr_encoder::Encode(session.ip_text);
+    state->phone.qr.size = matrix.size;
+    state->phone.qr.modules = matrix.modules;
+}
+
+}  // namespace
+
 esp_err_t ShowKeyboard(const epaper_ui::KeyboardState& state,
                        KeyboardEventHandler handler,
                        void* context)
 {
+    epaper_ui::KeyboardState shown_state = state;
+    TryStartPhoneInput(&shown_state);
     bool changed = false;
     display_service::OverlayRefreshPolicy refresh_policy =
         display_service::OverlayRefreshPolicy::kRebuildUnderlay;
@@ -759,7 +821,7 @@ esp_err_t ShowKeyboard(const epaper_ui::KeyboardState& state,
             return ESP_ERR_INVALID_STATE;
         }
         const OverlayRefreshSnapshot before = CaptureOverlayRefreshSnapshotLocked();
-        s_keyboard_state = state;
+        s_keyboard_state = shown_state;
         s_keyboard_state.visible = true;
         epaper_ui::KeyboardController::ClampSelection(s_keyboard_state);
         s_keyboard_event_handler = handler;
@@ -806,6 +868,7 @@ esp_err_t UpdateKeyboardState(const epaper_ui::KeyboardState& state)
 
 esp_err_t DismissKeyboard()
 {
+    bool end_phone_input = false;
     bool changed = false;
     display_service::OverlayRefreshPolicy refresh_policy =
         display_service::OverlayRefreshPolicy::kRebuildUnderlay;
@@ -816,6 +879,9 @@ esp_err_t DismissKeyboard()
         }
         const OverlayRefreshSnapshot before = CaptureOverlayRefreshSnapshotLocked();
         if (s_keyboard_state.visible) {
+            if (s_keyboard_state.phone.active) {
+                end_phone_input = true;
+            }
             s_keyboard_state = {};
             s_keyboard_event_handler = nullptr;
             s_keyboard_event_context = nullptr;
@@ -830,6 +896,9 @@ esp_err_t DismissKeyboard()
         return ESP_OK;
     }
 
+    if (end_phone_input) {
+        phone_input_service::End();
+    }
     ESP_LOGI(kTag, "Keyboard overlay dismissed");
     return SyncOverlayState(true, refresh_policy);
 }
@@ -882,6 +951,9 @@ bool MoveFocus(int delta)
                 changed = true;
             }
         } else if (s_keyboard_state.visible && !s_select_modal_state.visible) {
+            if (s_keyboard_state.phone.active) {
+                return false;  // nothing to move between on the phone screen
+            }
             if (epaper_ui::KeyboardController::MoveFocus(s_keyboard_state, delta > 0 ? 1 : -1)) {
                 refresh_policy =
                     DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
@@ -949,6 +1021,7 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
     epaper_ui::KeyboardIntent keyboard_callback_intent = epaper_ui::KeyboardIntent::kNone;
     std::string sticky_deleted_id;
     StickyDeleteHandler sticky_delete_handler = nullptr;
+    bool end_phone_input = false;
 
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
@@ -1102,7 +1175,18 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
             keyboard_context = s_keyboard_event_context;
             switch (event.event) {
                 case button_service::ButtonEvent::kSingleClick:
-                    if (button_service::IsSelectButton(event.button)) {
+                    if (button_service::IsSelectButton(event.button) &&
+                        s_keyboard_state.phone.active) {
+                        // Type on phone: the only control is Cancel.
+                        keyboard_callback_state = s_keyboard_state;
+                        keyboard_callback_intent = epaper_ui::KeyboardIntent::kDismiss;
+                        s_keyboard_state = {};
+                        s_keyboard_event_handler = nullptr;
+                        s_keyboard_event_context = nullptr;
+                        end_phone_input = true;
+                        request_refresh = true;
+                        play_click = true;
+                    } else if (button_service::IsSelectButton(event.button)) {
                         const epaper_ui::KeyboardActionResult action =
                             epaper_ui::KeyboardController::ActivateFocusedKey(s_keyboard_state, false);
                         keyboard_callback_state = s_keyboard_state;
@@ -1194,6 +1278,9 @@ done_locked:
     if (keyboard_handler != nullptr &&
         (request_refresh || keyboard_callback_intent != epaper_ui::KeyboardIntent::kNone)) {
         ESP_LOGI(kTag, "Keyboard button action intent=%d", static_cast<int>(keyboard_callback_intent));
+    }
+    if (end_phone_input) {
+        phone_input_service::End();
     }
     if (request_refresh) {
         const esp_err_t err = SyncOverlayState(true, refresh_policy);

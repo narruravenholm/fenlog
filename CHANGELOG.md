@@ -92,6 +92,12 @@ via `git log`, not backfilled here.
   in the new `feature_flags` component (NVS namespace "features"); Todos
   off hides the lock screen TO-DO list. The old Todos settings row is now
   "Archive".
+- Text input (Fenlog design, section 10): "Type on phone" replaces the
+  on-screen keyboard whenever Wi-Fi or the setup hotspot is up. New
+  `phone_input_service` serves a one-field page (fenlog.local via mDNS, or
+  the IP shown on screen and in a QR) that only accepts text while the screen
+  is open and the 4-digit code matches. Without a network the key grid stays
+  as a fallback. Adds the `espressif/mdns` managed dependency.
 
 ### Removed
 

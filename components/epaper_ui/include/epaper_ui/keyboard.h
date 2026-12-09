@@ -8,11 +8,25 @@
 #include "epaper_ui/keyboard_input.h"
 #include "epaper_ui/keyboard_layout.h"
 #include "epaper_ui/overlay_geometry.h"
+#include "epaper_ui/qr_code_view.h"
 
 namespace epaper_ui {
 
+// "Type on phone" (design C20): replaces the key grid with the address, a QR code and a
+// 4-digit code; the text arrives from a phone on the same network.
+struct PhoneInputView {
+    bool active = false;
+    std::string url_text = {};  // "http://fenlog.local"
+    std::string ip_text = {};   // "http://192.168.1.23"
+    std::string code_text = {};
+    QrCodeState qr = {};
+
+    bool operator==(const PhoneInputView& other) const = default;
+};
+
 struct KeyboardState {
     bool visible = false;
+    PhoneInputView phone = {};
     std::string title_text = {};
     KeyboardInputState input = {};
     KeyboardLayoutKind layout = KeyboardLayoutKind::kLettersLower;

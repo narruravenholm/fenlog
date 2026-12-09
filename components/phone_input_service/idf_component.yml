@@ -1,0 +1,3 @@
+dependencies:
+  # fenlog.local (design C20). The service still works by IP if mDNS is not available.
+  espressif/mdns: "^1.4.0"
