@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "recording_archive_service.h"
+#include "recording_auto_file.h"
 #include "recording_service.h"
 #include "transcription_service.h"
 
@@ -115,6 +116,7 @@ bool RetryOne(const std::string& recording_id)
         return false;
     }
 
+    recording_auto_file::FileAsync(recording_id, result.last_transcript);
     ESP_LOGI(kTag, "Retry succeeded for %s", recording_id.c_str());
     return true;  // SaveTranscript already clears pending_transcription on success.
 }

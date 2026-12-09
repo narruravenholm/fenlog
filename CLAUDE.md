@@ -197,10 +197,10 @@ kIdle -> kArmed -> kStartCue -> kRecording -> kStopCue
 
 Capture starts *before* the start cue finishes playing (waiting would swallow
 the speaker's first word) — a release during `kStartCue` defers the finish
-instead of dropping it. After the stop cue the tag menu opens straight away;
-the device never plays a recording back. The take is still only in PSRAM at
-that point, so the `Discard` option in the tag menu can throw away a bad take
-without it ever reaching SD.
+instead of dropping it. After the stop cue the take is saved as a Note straight
+away (no tag menu; `kAwaitingTagSelection` is only an internal hand-off), and
+`recording_auto_file` re-tags it as a Todo once the transcript exists. The
+device never plays a recording back.
 
 ### No touch controller
 

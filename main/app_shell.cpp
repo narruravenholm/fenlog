@@ -882,9 +882,29 @@ std::vector<overlay_runtime::StickyNoteItem> BuildFollowUpStickyItems()
     return items;
 }
 
-// Footer "Sticky" action: show the follow-up notes in the sticky overlay, or a nudge toast when
-// there are none yet.
-void ShowFollowUpStickyNotes()
+// Home footer "Refresh" (= Settings > Sync > Sync now): retries every recording still waiting for
+// a transcript (the AI files each one once its transcript lands) and re-reads the SD archive.
+void SyncNow()
+{
+    epaper_ui::ToastState toast = {};
+    toast.visible = true;
+    if (!wifi_service::IsConnected()) {
+        toast.body_text = "Offline - connect Wi-Fi first";
+        toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kWifiConfig);
+    } else if (transcription_retry_service::RetryPending()) {
+        toast.body_text = "Syncing recordings...";
+        toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kRefresh);
+    } else {
+        toast.body_text = "Everything is synced";
+        toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kCheck);
+    }
+    (void)recording_archive_service::Refresh();
+    (void)overlay_runtime::ShowToastForDuration(toast, 2000);
+}
+
+// Former footer "Sticky" action (sticky view is archived in the design; Follow up on Home replaces
+// it). Kept for reference, no longer reachable from the footer.
+[[maybe_unused]] void ShowFollowUpStickyNotes()
 {
     const std::vector<overlay_runtime::StickyNoteItem> items = BuildFollowUpStickyItems();
     if (items.empty()) {
@@ -931,9 +951,9 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
             err = ShowTimeScreen(display_service::RefreshMode::kPartial);
             break;
         case footer_runtime::FooterFocusItem::kSticky:
-            // Opens the follow-up sticky overlay (or a nudge toast). The overlay owns its own
-            // refresh + feedback, and there is no underlying screen change, so return directly.
-            ShowFollowUpStickyNotes();
+            // The Home footer slot that used to open stickies is now "Refresh" (Sync now). It
+            // only shows a toast, there is no underlying screen change, so return directly.
+            SyncNow();
             return result;
         case footer_runtime::FooterFocusItem::kFolder:
         case footer_runtime::FooterFocusItem::kMic:
@@ -953,14 +973,16 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
 // page does not exist yet, letting dashboard_page_runtime fall back to its "coming soon" toast.
 bool HandleDashboardMenuItem(int menu_index, void*)
 {
-    if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kTopics)) {
+    // Shopping has no list of its own on this branch yet; it opens the topic browser until the
+    // Shopping section lands.
+    if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kShopping)) {
         const esp_err_t err = ShowTopicsBrowseScreen(display_service::RefreshMode::kPartial);
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show topics browse screen failed: %s", esp_err_to_name(err));
         }
         return true;
     }
-    if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kBooks)) {
+    if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kReading)) {
         const esp_err_t err = ShowBookListScreen(display_service::RefreshMode::kPartial);
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show book list screen failed: %s", esp_err_to_name(err));

@@ -13,7 +13,7 @@
 
 namespace epaper_ui {
 
-// The dashboard's main menu has five fixed items; Follow up / Notes / Todos can show a badge.
+// The dashboard's main menu has five fixed items, each with an optional count badge.
 inline constexpr int kDashboardMenuItemCount = 5;
 
 // Fixed slot order of the dashboard menu (must match kMenuLabels in dashboard_page.cpp).
@@ -21,8 +21,8 @@ enum class DashboardMenuItem : int {
     kFollowUp = 0,
     kTodos,
     kNotes,
-    kTopics,
-    kBooks,
+    kShopping,
+    kReading,
 };
 
 struct DashboardPageMenuState {
@@ -33,8 +33,22 @@ struct DashboardPageMenuState {
     std::string follow_up_badge_text = "New";
     std::string notes_badge_text = "New";
     std::string todos_badge_text = "New";
+    bool shows_shopping_badge = false;
+    bool shows_reading_badge = false;
+    std::string shopping_badge_text = {};
+    std::string reading_badge_text = {};
 
     bool operator==(const DashboardPageMenuState& other) const = default;
+};
+
+// Black card above the footer when a todo alarm is due (design S91 / S91b):
+// "Todo alarm - due 14:00" + title, or "2 alarms due - since 14:00" + "Open Todos for more".
+struct DashboardDueBannerState {
+    bool visible = false;
+    std::string meta_text = {};
+    std::string title_text = {};
+
+    bool operator==(const DashboardDueBannerState& other) const = default;
 };
 
 struct DashboardPageState {
@@ -44,6 +58,7 @@ struct DashboardPageState {
     CompletionBannerState completion_banner = {};
     ProgressBarState current_progress = {};
     DashboardPageMenuState menu = {};
+    DashboardDueBannerState due_banner = {};
 
     bool operator==(const DashboardPageState& other) const = default;
 };

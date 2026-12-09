@@ -211,6 +211,28 @@ esp_err_t SyncFromService(bool request_refresh_if_active)
     return err;
 }
 
+void SetDueAlarms(int count, const std::string& first_title, const std::string& since_text)
+{
+    epaper_ui::DashboardDueBannerState banner = {};
+    if (count == 1) {
+        banner.visible = true;
+        banner.meta_text = "Todo alarm - due " + since_text;
+        banner.title_text = first_title;
+    } else if (count > 1) {
+        banner.visible = true;
+        banner.meta_text = std::to_string(count) + " alarms due - since " + since_text;
+        banner.title_text = "Open Todos for more";
+    }
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        changed = s_coordinator.SetDueBanner(banner);
+    }
+    if (changed) {
+        (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+    }
+}
+
 esp_err_t RefreshWelcomeIfRotated()
 {
     const uint32_t period = DashboardPageCoordinator::WelcomePeriodsSinceEpoch();

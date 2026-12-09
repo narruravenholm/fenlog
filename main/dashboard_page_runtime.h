@@ -1,6 +1,8 @@
 #ifndef DASHBOARD_PAGE_RUNTIME_H_
 #define DASHBOARD_PAGE_RUNTIME_H_
 
+#include <string>
+
 #include "app_interaction_target.h"
 #include "dashboard_page_interactions.h"
 #include "display_service.h"
@@ -25,6 +27,10 @@ esp_err_t SyncFromService(bool request_refresh_if_active);
 // Repaints the dashboard when the welcome-message rotation interval has rolled over since the
 // last sync. Cheap no-op within the same interval; call it from the periodic clock tick.
 esp_err_t RefreshWelcomeIfRotated();
+
+// Due todo alarms for the Home card (design S91/S91b). count 0 hides it. Fed by the todo alarm
+// runtime; repaints Home only when the card actually changed.
+void SetDueAlarms(int count, const std::string& first_title, const std::string& since_text);
 
 // Menu activation. A menu item first offers itself to the registered handler (installed by
 // app_shell to route items to their pages); items the handler declines fall back to a

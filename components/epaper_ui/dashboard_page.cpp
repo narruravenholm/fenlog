@@ -4,6 +4,7 @@
 #include <array>
 
 #include "epaper_ui/menu_container.h"
+#include "project_assets.h"
 #include "render_utils.h"
 
 namespace epaper_ui {
@@ -13,10 +14,11 @@ constexpr int kMargin = design::spacing::k16;
 constexpr int kContentTopGap = design::spacing::k32;
 constexpr int kWelcomeMiddleGap = design::spacing::k48;
 constexpr int kMiddleMenuGap = design::spacing::k8;
+constexpr int kDashboardRowHeight = 64;
 constexpr auto kProgressLabelRole = design::TypographyRole::kLabelSmallBlack;
 
 constexpr std::array<const char*, kDashboardMenuItemCount> kMenuLabels = {
-    "Follow up", "Todos", "Notes", "Topics", "Books",
+    "Follow up", "Todos", "Notes", "Shopping", "Reading",
 };
 
 int PageWidth(int portrait_width)
@@ -57,7 +59,8 @@ MenuContainerStyle MenuStyle(int width)
     style.direction = MenuContainerDirection::kVertical;
     style.sizing = MenuContainerSizing::kFixedItemExtent;
     style.width = width;
-    style.item_height = design::menu_item::kHeight;
+    // Design S10: 64 px rows (316..636) so the due-alarm card at y646 never covers Reading.
+    style.item_height = kDashboardRowHeight;
     style.item_gap = 0;
     return style;
 }
@@ -100,6 +103,10 @@ bool MenuItemShowsBadge(const DashboardPageMenuState& menu, int index)
             return menu.shows_todos_badge;
         case 2:
             return menu.shows_notes_badge;
+        case 3:
+            return menu.shows_shopping_badge;
+        case 4:
+            return menu.shows_reading_badge;
         default:
             return false;
     }
@@ -114,9 +121,44 @@ BadgeState MenuItemBadge(const DashboardPageMenuState& menu, int index)
             return {menu.todos_badge_text, false};
         case 2:
             return {menu.notes_badge_text, false};
+        case 3:
+            return {menu.shopping_badge_text, false};
+        case 4:
+            return {menu.reading_badge_text, false};
         default:
             return {};
     }
+}
+
+// Design S91: 448x64 black card at y646 with an 8 px grey drop shadow, bell icon tile on the left,
+// small meta line + bold title in white.
+void DrawDueBanner(uint8_t* fb, int rw, int rh, int pw, int ph, const DashboardDueBannerState& banner)
+{
+    if (!banner.visible) {
+        return;
+    }
+    constexpr int kBannerY = 646;
+    constexpr int kBannerHeight = 64;
+    constexpr int kShadow = 8;
+    const int width = PageWidth(pw);
+    FillPortraitRect(fb, rw, rh, pw, ph, {kMargin + kShadow, kBannerY + kShadow, width, kBannerHeight},
+                     design::color::kGrayLight);
+    FillPortraitRect(fb, rw, rh, pw, ph, {kMargin, kBannerY, width, kBannerHeight},
+                     design::color::kBlack);
+    const EmbeddedImageAsset* bell = project_assets::GetIcon(EmbeddedIconId::kTime);
+    if (bell != nullptr) {
+        DrawPortraitMonoAsset(fb, rw, rh, pw, ph, kMargin + 14, kBannerY + 14, bell,
+                              design::color::kWhite);
+    }
+    constexpr int kTextX = kMargin + 60;
+    const int text_width = width - 60 - 12;
+    DrawTypographyText(fb, rw, rh, pw, ph, kTextX, kBannerY + 6,
+                       FitLabelText(design::TypographyRole::kLabelSmall, banner.meta_text, text_width),
+                       design::TypographyRole::kLabelSmall, design::color::kWhite);
+    DrawTypographyText(fb, rw, rh, pw, ph, kTextX, kBannerY + 32,
+                       FitLabelText(design::TypographyRole::kLabelSmallBlack, banner.title_text,
+                                    text_width),
+                       design::TypographyRole::kLabelSmallBlack, design::color::kWhite);
 }
 
 }  // namespace
@@ -218,6 +260,9 @@ void DrawDashboardPage(uint8_t* framebuffer,
         DrawMenuItem(framebuffer, raw_width, raw_height, portrait_width, portrait_height, bounds.x,
                      bounds.y, item, item_style);
     }
+
+    DrawDueBanner(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                  state.due_banner);
 
     DrawGlobalFooter(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                      footer_state);
