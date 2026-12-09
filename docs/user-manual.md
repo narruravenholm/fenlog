@@ -111,7 +111,7 @@ This is the core interaction:
 3. **Release the Record button.** You'll hear a stop cue and the
    recording is saved right away. There is no menu to pick from, and
    recordings are never played back on the device.
-4. **The AI files it for you.** With WiFi and a Gemini key, Chroninkle
+4. **The AI files it for you.** With WiFi and a Gemini key, Fenlog
    transcribes the recording in the background (a brief "Transcribing
    recording..." message), then decides whether it is a **Todo** (something
    to do, a reminder, an errand) or a **Note**. Without a key it uses a
@@ -126,7 +126,7 @@ This is the core interaction:
      screen — the tag itself is called "Task," even though the screen
      that lists them is called "Todos.")
    - **Shopping item** — puts what you said on the [Shopping list](#shopping).
-   - **Topic** — doesn't save a note at all. Chroninkle transcribes what
+   - **Topic** — doesn't save a note at all. Fenlog transcribes what
    - **Idea** — something to mull over later.
    - **Topic** — doesn't save a note at all. Fenlog transcribes what
      you said, distills it into a short name, and adds it as a new
@@ -150,7 +150,7 @@ the status bar shows how many are waiting.
 
 ## The Home screen
 
-Home is Chroninkle's dashboard. Near the top you'll see today's date, a
+Home is Fenlog's dashboard. Near the top you'll see today's date, a
 rotating welcome message, and a **Todos** progress line ("3/7 completed",
 or "No todos yet"). Before your first recording a hint card ("Capture your
 first note with the mic") stands in its place.
@@ -252,7 +252,7 @@ work" summary.
 
 ### Archiving completed Todos
 
-A completed Task stays visible (checked off) for a day, then Chroninkle
+A completed Task stays visible (checked off) for a day, then Fenlog
 automatically **archives** it: the audio recording is deleted to free up SD
 card space, but the transcript text is kept. (The delay is configurable — see
 [Settings](#settings).)
