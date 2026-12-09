@@ -50,6 +50,38 @@ inline constexpr int k72 = 72;
 
 }  // namespace spacing
 
+// Fenlog Design master: the fixed screen frame every page is laid out in.
+namespace layout {
+
+inline constexpr int kScreenWidth = 480;
+inline constexpr int kScreenHeight = 800;
+inline constexpr int kSideMargin = spacing::k16;
+inline constexpr int kContentWidth = kScreenWidth - (2 * kSideMargin);  // 448
+inline constexpr int kHalfButtonWidth = 220;
+inline constexpr int kStatusBarHeight = 44;
+inline constexpr int kFooterTop = 726;
+inline constexpr int kFooterHeight = 58;
+// Scrolling content is cut here (short white fade + down chevron), above the footer.
+inline constexpr int kContentCutY = 712;
+inline constexpr int kCornerRadius = 4;
+inline constexpr int kContainerBorder = 2;  // containers and buttons
+inline constexpr int kFieldBorder = 1;      // fields and dividers
+inline constexpr int kActionTileWidth = 86;
+inline constexpr int kActionTileHeight = 72;
+inline constexpr int kRowIconSize = 28;
+inline constexpr int kBarIconSize = 36;
+
+}  // namespace layout
+
+// Popups: 400 wide, 2 px border, 8 px light-grey shadow, safe choice first and selected.
+namespace popup {
+
+inline constexpr int kWidth = 400;
+inline constexpr int kBorderThickness = 2;
+inline constexpr int kShadowOffset = spacing::k8;
+
+}  // namespace popup
+
 namespace typography {
 
 inline constexpr int k22 = 22;
@@ -170,8 +202,9 @@ inline constexpr uint8_t kFocusRingActive = kGray2;
 inline constexpr uint8_t kFocusGap = kWhite;
 inline constexpr uint8_t kOutlineKnockout = kWhite;
 
-inline constexpr uint8_t kScrollbarTrack = kWhite;
-inline constexpr uint8_t kScrollbarThumb = kGray3;
+// Design master: 4 px light-grey track, 6 px black thumb.
+inline constexpr uint8_t kScrollbarTrack = kGray3;
+inline constexpr uint8_t kScrollbarThumb = kBlack;
 inline constexpr uint8_t kScrollbarThumbDisabled = kGray2;
 inline constexpr uint8_t kScrollbarThumbActive = kBlack;
 
@@ -249,7 +282,8 @@ namespace global_footer {
 
 inline constexpr int kBottomPadding = spacing::k16;
 inline constexpr int kButtonSize = 58;
-inline constexpr int kIconSize = icon::k44;
+// Design master: 36 px icons in 58x58 borderless footer buttons.
+inline constexpr int kIconSize = icon::k36;
 inline constexpr int kSdStatusYOffset = 1;
 
 }  // namespace global_footer
@@ -283,7 +317,8 @@ inline constexpr int kCornerRadius = 4;             // matches the vibe card
 
 namespace progress_bar {
 
-inline constexpr int kBarHeight = spacing::k8;
+// Design master: progress bar 6 px high, radius 3.
+inline constexpr int kBarHeight = 6;
 inline constexpr int kMetaGap = spacing::k4;
 inline constexpr int kBorderThickness = 1;
 
@@ -328,11 +363,12 @@ inline constexpr int kTrailingPadding = spacing::k12;
 
 namespace toggle {
 
-inline constexpr int kWidth = 88;
-inline constexpr int kHeight = 44;
-inline constexpr int kThumbSize = icon::k36;
+// Design master: pill toggle 60x30 with a 22 px knob.
+inline constexpr int kWidth = 60;
+inline constexpr int kHeight = 30;
+inline constexpr int kThumbSize = 22;
 inline constexpr int kThumbInset = spacing::k4;
-inline constexpr int kThumbBorderThickness = spacing::k4;
+inline constexpr int kThumbBorderThickness = 2;
 inline constexpr int kFocusRingThickness = 6;
 inline constexpr int kFocusGap = spacing::k4;
 
