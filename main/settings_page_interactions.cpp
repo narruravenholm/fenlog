@@ -23,6 +23,10 @@ ActivateResult HandlePrimaryActivate(const SettingsPageCoordinator& coordinator)
         result.intent = ActivateIntent::kShowTodos;
     } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuTopics)) {
         result.intent = ActivateIntent::kShowTopics;
+    } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuSounds)) {
+        result.intent = ActivateIntent::kToggleSounds;
+    } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuFeatures)) {
+        result.intent = ActivateIntent::kShowFeatures;
     } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsMenuAbout)) {
         result.intent = ActivateIntent::kShowAbout;
     } else if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsManualOnboardingButton)) {
@@ -72,6 +76,16 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
         case ActivateIntent::kShowAbout:
             if (callbacks.show_about) {
                 callbacks.show_about();
+            }
+            break;
+        case ActivateIntent::kToggleSounds:
+            if (callbacks.toggle_sounds) {
+                callbacks.toggle_sounds();
+            }
+            break;
+        case ActivateIntent::kShowFeatures:
+            if (callbacks.show_features) {
+                callbacks.show_features();
             }
             break;
         case ActivateIntent::kShowOnboarding:

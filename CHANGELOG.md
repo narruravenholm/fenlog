@@ -85,6 +85,13 @@ via `git log`, not backfilled here.
   names ("notes-from-berlin.txt" -> "Notes From Berlin", display only), and
   a "No books yet" page with the USB copy steps. Articles stay hidden without
   a server (C16).
+- Settings (Fenlog design, section 9): hub order Network, Time, Storage,
+  Sounds, Topics, Features, Archive, About. Sounds is an inline On/Off
+  toggle (off by default) that mutes UI sounds. Features is a checklist
+  (Todos, Todo alarms, Shopping, Follow up, Books, Suggest new tags) stored
+  in the new `feature_flags` component (NVS namespace "features"); Todos
+  off hides the lock screen TO-DO list. The old Todos settings row is now
+  "Archive".
 
 ### Removed
 

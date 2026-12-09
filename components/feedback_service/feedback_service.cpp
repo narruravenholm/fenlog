@@ -1,5 +1,7 @@
 #include "feedback_service.h"
 
+#include <atomic>
+
 #include "esp_log.h"
 #include "waveshare_board.h"
 #include "system_sound_service.h"
@@ -54,8 +56,18 @@ esp_err_t Init()
     return ESP_OK;
 }
 
+std::atomic<bool> s_muted{false};
+
+void SetMuted(bool muted)
+{
+    s_muted.store(muted, std::memory_order_relaxed);
+}
+
 esp_err_t Play(FeedbackEvent event)
 {
+    if (s_muted.load(std::memory_order_relaxed) && event != FeedbackEvent::kError) {
+        return ESP_OK;
+    }
     SystemSoundService::GetInstance().PlayCue(CueForEvent(event));
     return ESP_OK;
 }

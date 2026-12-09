@@ -21,6 +21,9 @@ enum class FeedbackEvent {
 
 esp_err_t Init();
 esp_err_t Play(FeedbackEvent event);
+// Settings > Sounds off: UI sounds (clicks, lock/unlock, popups, startup, shutdown) are skipped.
+// Errors still play. Recording cues do not go through this service and always play.
+void SetMuted(bool muted);
 
 }  // namespace feedback_service
 

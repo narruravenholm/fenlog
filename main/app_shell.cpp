@@ -21,6 +21,7 @@
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_system.h"
+#include "feature_flags.h"
 #include "feedback_service.h"
 #include "footer_runtime.h"
 #include "chroninkle_task_config.h"
@@ -1679,6 +1680,8 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
             !notes_page_runtime::HandleTopicsSelectionSubmit(
                 overlay_result.select_modal_checked_items) &&
             !details_page_runtime::HandleTopicsSelectionSubmit(
+                overlay_result.select_modal_checked_items) &&
+            !settings_page_runtime::HandleFeaturesSubmit(
                 overlay_result.select_modal_checked_items)) {
             (void)recording_session_service::SubmitTagSelection(
                 overlay_result.select_modal_selected_index);
@@ -1945,8 +1948,18 @@ void InitButtonService()
     }
 }
 
+void ApplyFeatureFlags(const feature_flags::Flags& flags)
+{
+    // Sounds off mutes UI sounds; Todos off empties the lock screen TO-DO list.
+    feedback_service::SetMuted(!flags.sounds);
+    (void)lock_screen_runtime::RefreshTodoSummary();
+}
+
 void InitFeedbackService()
 {
+    (void)feature_flags::Init();
+    feedback_service::SetMuted(!feature_flags::Get().sounds);
+    feature_flags::SetChangeHandler(&ApplyFeatureFlags);
     const esp_err_t err = feedback_service::Init();
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "Feedback service init failed: %s", esp_err_to_name(err));

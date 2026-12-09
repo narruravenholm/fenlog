@@ -1,5 +1,7 @@
 #include "settings_page_coordinator.h"
 
+#include "feature_flags.h"
+
 namespace {
 
 using page_navigation::NavigationItemRole;
@@ -9,8 +11,10 @@ constexpr NavigationItemRole kMenuRoles[epaper_ui::kSettingsMenuItemCount] = {
     NavigationItemRole::kSettingsMenuNetwork,
     NavigationItemRole::kSettingsMenuTime,
     NavigationItemRole::kSettingsMenuStorage,
-    NavigationItemRole::kSettingsMenuTodos,
+    NavigationItemRole::kSettingsMenuSounds,
     NavigationItemRole::kSettingsMenuTopics,
+    NavigationItemRole::kSettingsMenuFeatures,
+    NavigationItemRole::kSettingsMenuTodos,
     NavigationItemRole::kSettingsMenuAbout,
 };
 
@@ -51,6 +55,8 @@ epaper_ui::SettingsPageState SettingsPageCoordinator::BuildState() const
             break;
         }
     }
+
+    state.menu.sounds_on = feature_flags::Get().sounds;
 
     state.manual_button = {
         .label_text = "Manual",
