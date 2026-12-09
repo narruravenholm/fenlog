@@ -25,6 +25,7 @@ enum class NavigationScope : uint8_t {
     kSettingsTopics,
     kSettingsAbout,
     kBookList,
+    kShopping,
 };
 
 enum class NavigationItemSection : uint8_t {
@@ -49,6 +50,7 @@ enum class NavigationItemSection : uint8_t {
     kSettingsTopicsPageControls,
     kSettingsAboutPageControls,
     kBookListPageControls,
+    kShoppingPageTimelineGroups,
 };
 
 enum class NavigationItemRole : uint8_t {
@@ -115,6 +117,7 @@ enum class NavigationItemRole : uint8_t {
     kOnboardingPagePrev,
     kOnboardingPageNext,
     kBookListBookRow,
+    kShoppingPageTimelineGroup,
 };
 
 struct NavigationItemDescriptor {
@@ -148,6 +151,7 @@ NavigationModel BuildTopicEntriesPageNavigationModel(int timeline_group_count,
                                                      bool with_summarize = false);
 NavigationModel BuildTopicSummaryPageNavigationModel();
 NavigationModel BuildNotesPageNavigationModel(int timeline_group_count);
+NavigationModel BuildShoppingPageNavigationModel(int timeline_group_count);
 NavigationModel BuildTodosPageNavigationModel(int timeline_group_count, bool has_due_card);
 NavigationModel BuildFollowUpPageNavigationModel(int timeline_group_count);
 // with_transcribe adds a focusable Transcribe button (shown only for audio-only recordings that

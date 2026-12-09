@@ -51,6 +51,8 @@ enum class ScreenId {
     kLockScreen,
     kBookList,
     kBookReader,
+    // Shopping list (drawn with the Notes timeline renderer).
+    kShopping,
 };
 
 enum class RefreshMode {
@@ -122,6 +124,7 @@ esp_err_t SetDetailsPageState(const epaper_ui::DetailsPageState& state);
 esp_err_t SetOnboardingPageState(const epaper_ui::OnboardingPageState& state);
 esp_err_t SetBookListPageState(const epaper_ui::BookListPageState& state);
 esp_err_t SetBookReaderPageState(const epaper_ui::BookReaderPageState& state);
+esp_err_t SetShoppingPageState(const epaper_ui::NotesPageState& state);
 esp_err_t SetLockScreenState(const epaper_ui::LockScreenState& state);
 esp_err_t SetKeyboardState(const epaper_ui::KeyboardState& state);
 esp_err_t SetCardModalState(const epaper_ui::CardModalState& state);

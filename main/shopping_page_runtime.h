@@ -1,0 +1,44 @@
+#ifndef SHOPPING_PAGE_RUNTIME_H_
+#define SHOPPING_PAGE_RUNTIME_H_
+
+#include <string>
+
+#include "app_interaction_target.h"
+#include "display_service.h"
+#include "esp_err.h"
+#include "footer_runtime.h"
+#include "shopping_page_interactions.h"
+#include "page_action_result.h"
+
+namespace shopping_page_runtime {
+
+esp_err_t UpdateDisplayState();
+esp_err_t UpdateDisplayStateAndRequestRefresh(
+    display_service::RefreshMode refresh_mode = display_service::RefreshMode::kPartial);
+esp_err_t UpdateDisplayStateAndRequestRefresh(
+    const display_service::RefreshRequest& refresh_request);
+
+page_actions::FocusMoveOutcome MoveFocus(int delta);
+shopping_page_interactions::ActivateResult ActivateFocusedItem();
+
+footer_runtime::ProjectionState BuildFooterProjectionState();
+page_actions::FocusUpdateOutcome FocusFooterItem(footer_runtime::FooterFocusItem item);
+void ResetFocus();
+
+// Load the archive (SD read) and (re)build the timeline. Call on page entry / after mutations.
+esp_err_t SyncFromArchive(bool request_refresh_if_active);
+
+// Leave an entered item list (DOWN double-click). Returns true if a list was active.
+bool ExitActiveControl();
+
+// FN on an item ticks / unticks it (persisted as "completed"). Ticked items turn grey, sink to
+// the bottom and are deleted a day later. Returns true if an item was selected.
+bool ToggleSelectedItem();
+// Footer Info: "How Shopping works" popup.
+bool ShowInfoModal();
+// Returns true if the Info popup was pending (so the shared submit chain in app_shell stops here).
+bool HandleItemActionSelection(int selected_index);
+
+}  // namespace shopping_page_runtime
+
+#endif  // SHOPPING_PAGE_RUNTIME_H_

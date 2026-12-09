@@ -58,6 +58,17 @@ via `git log`, not backfilled here.
 ### Removed
 
 - The save-as tag menu after recording, and the Sticky footer button on Home.
+- Shopping list (Fenlog design, section 5): new `shopping` recording tag
+  and screen, items grouped by category (first topic, else OTHER), FN ticks
+  an item off, ticked items sink to the bottom and are deleted after a day.
+  Footer Home / Tag / Info ("How Shopping works"). Home count via
+  `open_shopping_count`. Footer Tag/Info buttons are byte-identical to the
+  Notes branch.
+
+### Changed
+
+- The tag menu's "Idea" option is now "Shopping item" (Idea is archived in
+  the design).
 
 ### Removed
 

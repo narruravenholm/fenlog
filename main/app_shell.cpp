@@ -47,6 +47,7 @@
 #include "details_page_runtime.h"
 #include "follow_up_page_runtime.h"
 #include "notes_page_runtime.h"
+#include "shopping_page_runtime.h"
 #include "onboarding_page_runtime.h"
 #include "status_bar_runtime.h"
 #include "todo_alarm_runtime.h"
@@ -201,7 +202,10 @@ footer_runtime::LayoutState FooterLayoutForScreen(display_service::ScreenId scre
     // Notes adds Tag + Info next to Home (design: "Home - Tag - Info").
     const bool is_notes = screen == display_service::ScreenId::kNotes;
     layout.show_tag = is_notes;
-    layout.show_info = is_todos || is_notes;
+    // Shopping: Home, Tag (Shopping topics), Info.
+    const bool is_shopping = screen == display_service::ScreenId::kShopping;
+    layout.show_tag = is_notes || is_shopping;
+    layout.show_info = is_todos || is_notes || is_shopping;
     return layout;
 }
 
@@ -550,6 +554,27 @@ esp_err_t ShowNotesScreen(display_service::RefreshMode refresh_mode)
     }
     return display_service::SetCurrentScreen(display_service::ScreenId::kNotes, refresh_mode,
                                              "show_notes_screen");
+}
+
+// Opened from the Home "Shopping" row (Home redesign branch wires that row here).
+[[maybe_unused]] esp_err_t ShowShoppingScreen(display_service::RefreshMode refresh_mode)
+{
+    SyncStatusBarState("show_shopping_screen");
+    // Same order as ShowNotesScreen: sync before resetting focus / the footer projection.
+    const esp_err_t sync_err = shopping_page_runtime::SyncFromArchive(false);
+    if (sync_err != ESP_OK && sync_err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(kTag, "Shopping page sync before show failed: %s", esp_err_to_name(sync_err));
+    }
+    page_input_runtime::ResetFocusForScreen(display_service::ScreenId::kShopping);
+    footer_runtime::SetLayoutState(FooterLayoutForScreen(display_service::ScreenId::kShopping));
+    footer_runtime::SetProjectionState(
+        page_input_runtime::BuildFooterProjectionForScreen(display_service::ScreenId::kShopping));
+    const esp_err_t footer_err = footer_runtime::UpdateDisplayState();
+    if (footer_err != ESP_OK && footer_err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(kTag, "Footer sync before shopping screen failed: %s", esp_err_to_name(footer_err));
+    }
+    return display_service::SetCurrentScreen(display_service::ScreenId::kShopping, refresh_mode,
+                                             "show_shopping_screen");
 }
 
 esp_err_t ShowTodosScreen(display_service::RefreshMode refresh_mode)
@@ -1003,7 +1028,7 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
             SyncNow();
             return result;
         case footer_runtime::FooterFocusItem::kTag:
-            // Notes footer Tag: the Notes tag (topic) list.
+            // Notes / Shopping footer Tag: the topic list.
             result.play_feedback = true;
             result.feedback_cue = app_interaction::FeedbackCue::kClick;
             err = ShowSettingsTopicsScreen(display_service::RefreshMode::kPartial);
@@ -1637,6 +1662,8 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
     if (overlay_result.select_modal_submitted) {
         if (!notes_page_runtime::HandleItemActionSelection(
                 overlay_result.select_modal_selected_index) &&
+            !shopping_page_runtime::HandleItemActionSelection(
+                overlay_result.select_modal_selected_index) &&
             !todos_page_runtime::HandleItemActionSelection(
                 overlay_result.select_modal_selected_index) &&
             !follow_up_page_runtime::HandleItemActionSelection(
@@ -2025,6 +2052,9 @@ void HandleRecordingArchiveEvent(const recording_archive_service::Event& event, 
     switch (display_service::GetCurrentScreen()) {
         case display_service::ScreenId::kNotes:
             page_err = notes_page_runtime::SyncFromArchive(true);
+            break;
+        case display_service::ScreenId::kShopping:
+            page_err = shopping_page_runtime::SyncFromArchive(true);
             break;
         case display_service::ScreenId::kTodos:
             page_err = todos_page_runtime::SyncFromArchive(true);

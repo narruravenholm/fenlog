@@ -115,6 +115,28 @@ This is the core interaction:
    simple word rule instead ("remind me", "I have to", "ich muss",
    "nicht vergessen" and similar make it a Todo). Everything else is a Note.
    A bad take can be deleted from Notes.
+3. **Release the Record button.** You'll hear a stop cue, and the tag menu
+   opens right away. Recordings are never played back on the device.
+4. **Choose a tag**, from a menu with five options:
+   - **Note** — a general thought.
+   - **Task** — something to do. (This is what shows up on the **Todos**
+     screen — the tag itself is called "Task," even though the screen
+     that lists them is called "Todos.")
+   - **Shopping item** — puts what you said on the [Shopping list](#shopping).
+   - **Topic** — doesn't save a note at all. Chroninkle transcribes what
+     you said, distills it into a short name, and adds it as a new
+     [topic](#topics) (e.g. hold Record, say "kitchen renovation," pick
+     Topic — that project name now exists as a topic you can tag other
+     entries with). Nothing is saved to the SD card for this option,
+     same as Discard below.
+   - **Discard** — throws the recording away. Nothing is saved to the SD
+     card if you pick this.
+5. If you tagged it Note, Task, or Idea, and Chroninkle has WiFi and a
+   Gemini key configured, it transcribes the recording in the
+   background — you'll see a brief "Transcribing recording..." message,
+   then either a transcript being saved or a note that transcription
+   failed. Topic and Discard skip this: Topic transcribes immediately to
+   produce its name (see above), and Discard has nothing to transcribe.
 
 **If you're offline when you record**, the clip still saves to the SD
 card — it just gets marked as pending. The moment Chroninkle reconnects to
@@ -226,6 +248,17 @@ Press the **Archive** button in the footer (next to Home) to see archived
 todos; press it again, or tap Record, to go back. Each archived todo shows
 how long until it's **deleted for good** — after 14 days. Its popup offers
 **Restore** (back to the timeline, without the audio) or **Delete now**.
+
+## Shopping
+
+The Shopping list holds everything you recorded as a shopping item ("add
+oat milk"). Items are grouped by category: the item's first topic, so the
+AI (or you) can sort them; items without one land under OTHER.
+
+- Open a category, then press an item to **tick it off**. Ticked items turn
+  grey, move to the bottom and are deleted after a day.
+- The footer has Home, **Tag** (edit the categories) and **Info**
+  ("How Shopping works").
 
 ## Viewing a recording's details
 

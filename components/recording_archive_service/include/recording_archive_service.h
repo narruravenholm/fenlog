@@ -14,6 +14,8 @@ enum class RecordingTag : uint8_t {
     kNote = 0,
     kTask,
     kIdea,
+    // Shopping list item: transcript = item text, first topic = category, completed = ticked.
+    kShopping,
 };
 
 // Per-recording metadata persisted as the sidecar JSON next to each clip. This is the
@@ -112,6 +114,8 @@ struct Snapshot {
     int recording_count = 0;
     int notes_recording_count = 0;
     int todo_recording_count = 0;
+    // Open (unticked) shopping items, for the Home count (from the SD scan, not persisted).
+    int open_shopping_count = 0;
     int follow_up_recording_count = 0;
     // completed_todo_count/incomplete_todo_count/todo_recording_count only ever count *active*
     // (non-archived) todos -- an archived todo is tallied in archived_todo_count instead, so

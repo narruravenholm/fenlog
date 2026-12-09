@@ -44,7 +44,8 @@ constexpr int kAutoSaveTagIndex = 0;
 constexpr std::array<TagOption, 5> kTagOptions = {{
     {.tag = recording_archive_service::RecordingTag::kNote, .label_text = "Note"},
     {.tag = recording_archive_service::RecordingTag::kTask, .label_text = "Task"},
-    {.tag = recording_archive_service::RecordingTag::kIdea, .label_text = "Idea"},
+    // "Idea" is archived in the design; its slot is the Shopping list now.
+    {.tag = recording_archive_service::RecordingTag::kShopping, .label_text = "Shopping item"},
     {.label_text = "Topic", .is_topic = true},
     {.label_text = "Discard", .is_discard = true},
 }};
