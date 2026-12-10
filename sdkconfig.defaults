@@ -72,3 +72,7 @@ CONFIG_FATFS_LFN_NONE=n
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_LFN_STACK=n
 CONFIG_FATFS_USE_LABEL=y
+# FATFS buffers in internal, DMA-capable RAM: from PSRAM the SDMMC driver bounces every
+# 512-byte sector as its own single-block write (~80 ms each on this card), so a 120 KB take
+# took ~20 s to save and the UI waited on it.
+# CONFIG_FATFS_ALLOC_PREFER_EXTRAM is not set

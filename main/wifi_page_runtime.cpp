@@ -138,7 +138,7 @@ void Toast(const char* text)
     epaper_ui::ToastState toast = {};
     toast.visible = true;
     toast.body_text = text;
-    (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+    (void)overlay_runtime::ShowToastForDuration(toast, 3000);
 }
 
 void KeyboardStateChanged(const epaper_ui::KeyboardState& keyboard_state,

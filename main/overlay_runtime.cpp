@@ -1470,7 +1470,12 @@ esp_err_t ShowToastForDuration(const epaper_ui::ToastState& state, uint32_t dura
 
     ESP_RETURN_ON_ERROR(SyncOverlayState(true, refresh_policy), kTag, "timed toast sync failed");
     if (duration_ms > 0 && s_toast_timer != nullptr) {
-        return esp_timer_start_once(s_toast_timer, static_cast<uint64_t>(duration_ms) * 1000ULL);
+        // Every toast stays readable for at least 3 s. The timer starts when the paint is
+        // requested, and the panel needs about a second to show it, so that is added on top.
+        constexpr uint32_t kMinVisibleMs = 3000;
+        constexpr uint32_t kPaintAllowanceMs = 1000;
+        const uint32_t total_ms = std::max(duration_ms, kMinVisibleMs) + kPaintAllowanceMs;
+        return esp_timer_start_once(s_toast_timer, static_cast<uint64_t>(total_ms) * 1000ULL);
     }
     return ESP_OK;
 }

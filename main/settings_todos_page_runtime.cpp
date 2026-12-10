@@ -205,7 +205,7 @@ void ShowNeedsServerToast(const char* text)
     epaper_ui::ToastState toast = {};
     toast.visible = true;
     toast.body_text = text;
-    (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+    (void)overlay_runtime::ShowToastForDuration(toast, 3000);
 }
 
 esp_err_t ShowArchiveAfterModal()

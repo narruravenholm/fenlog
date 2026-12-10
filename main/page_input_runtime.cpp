@@ -1766,7 +1766,7 @@ ButtonResult ApplyShoppingActivateResult(const shopping_page_interactions::Activ
             epaper_ui::ToastState toast = {};
             toast.visible = true;
             toast.body_text = "Categories need a server";
-            (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+            (void)overlay_runtime::ShowToastForDuration(toast, 3000);
             return;
         }
         result.footer_item = footer_runtime::FooterFocusItem::kTag;

@@ -37,6 +37,8 @@ struct SelectModalState {
     std::string footnote_text = {};
     // When > 0 the panel's bottom edge sits here instead of the default top position.
     int bottom_y = 0;
+    // When true (and bottom_y is 0) the panel sits vertically centred on the screen.
+    bool centered = false;
     // Info popups: when > 0 the panel's top edge (default 96; Shopping S95i uses 120).
     int top_y = 0;
     // Long body (design S22c): more than two lines go into a scrolling text box above the

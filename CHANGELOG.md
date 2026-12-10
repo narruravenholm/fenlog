@@ -78,6 +78,16 @@ via `git log`, not backfilled here.
 
 ### Fixed
 
+- The rocker no longer stops responding after "Save to": the take is saved
+  on a background task, and buttons are no longer dropped during SD writes.
+- Saving a take is much faster (buffered WAV write instead of ~20 s).
+- Notes / todos whose metadata file got damaged are repaired from the files
+  next to them instead of vanishing from every list.
+- Lock screen and power-off screen get a full refresh (no ghosting).
+- "Save to" popup sits in the middle of the screen like the other popups.
+- No crash when locking with the power key (its task had too little stack).
+- Toasts stay readable for at least 3 s after they appear.
+- Splash: the Fenlog wordmark sits right under the paw.
 - "+ Add by voice" no longer turns every later recording into a topic: it
   only applies to a take started within a minute.
 - Todos filed by the AI after transcription now get their day and alarm from

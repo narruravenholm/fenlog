@@ -9,13 +9,16 @@
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
+#include <memory>
 #include <mutex>
+#include <new>
 #include <string>
 #include <sys/stat.h>
 #include <vector>
 #include <unistd.h>
 
 #include "cJSON.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "chroninkle_task_config.h"
@@ -219,6 +222,7 @@ WavHeader BuildWavHeader(const recording_service::RecordedClip& clip)
 
 bool WriteFileBytes(const std::string& path, const void* data, size_t size)
 {
+    const int64_t started_us = esp_timer_get_time();
     errno = 0;
     FILE* file = std::fopen(path.c_str(), "wb");
     if (file == nullptr) {
@@ -233,6 +237,8 @@ bool WriteFileBytes(const std::string& path, const void* data, size_t size)
     const bool ok = size == 0 || std::fwrite(data, 1, size, file) == size;
     const int write_errno = errno;
     std::fclose(file);
+    ESP_LOGI(kTag, "Wrote %s (%u B) in %lld ms", path.c_str(), static_cast<unsigned>(size),
+             static_cast<long long>((esp_timer_get_time() - started_us) / 1000));
     if (!ok) {
         ESP_LOGW(kTag,
                  "Write file failed: %s errno=%d (%s)",
@@ -245,6 +251,7 @@ bool WriteFileBytes(const std::string& path, const void* data, size_t size)
 
 bool WriteClipWav(const std::string& path, const recording_service::RecordedClip& clip)
 {
+    const int64_t started_us = esp_timer_get_time();
     errno = 0;
     FILE* file = std::fopen(path.c_str(), "wb");
     if (file == nullptr) {
@@ -254,6 +261,17 @@ bool WriteClipWav(const std::string& path, const recording_service::RecordedClip
                  errno,
                  std::strerror(errno));
         return false;
+    }
+
+    // newlib's default stdio buffer is tiny (128 B), so every small chunk became its own SD
+    // transaction: ~100 KB took ~20 s. A 16 KB buffer writes whole clusters at a time.
+    constexpr size_t kWavWriteBuffer = 16 * 1024;
+    // Internal DMA-capable RAM, so the SD driver can send it as multi-block writes.
+    std::unique_ptr<char, decltype(&heap_caps_free)> write_buffer(
+        static_cast<char*>(heap_caps_malloc(kWavWriteBuffer, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)),
+        &heap_caps_free);
+    if (write_buffer) {
+        (void)std::setvbuf(file, write_buffer.get(), _IOFBF, kWavWriteBuffer);
     }
 
     const WavHeader header = BuildWavHeader(clip);
@@ -267,6 +285,7 @@ bool WriteClipWav(const std::string& path, const recording_service::RecordedClip
 
     const int write_errno = errno;
     std::fclose(file);
+    ESP_LOGI(kTag, "WAV written in %lld ms", static_cast<long long>((esp_timer_get_time() - started_us) / 1000));
     if (!ok) {
         ESP_LOGW(kTag,
                  "Write WAV failed: %s errno=%d (%s)",
@@ -489,6 +508,56 @@ bool ReadTextFile(const std::string& path, std::string* text)
     return true;
 }
 
+// Metadata JSON that no longer parses (seen on SD after interrupted writes) used to hide the
+// entry from every list for good. Rebuild a plain one from what is still on the card: the id
+// from the file name, Todo vs Note from the folder, the time from the file, the transcript
+// flag from the .txt next to it. The repaired JSON is written back so it stays visible.
+bool RecoverMetadata(const std::string& directory, const std::string& name,
+                     const std::string& broken_json, ArchiveMetadata* metadata)
+{
+    if (metadata == nullptr || name.size() < 6) {
+        return false;
+    }
+    const std::string id = name.substr(0, name.size() - 5);
+    const std::string base_path = JoinPath(directory, id);
+    const std::string metadata_path = base_path + ".json";
+    ESP_LOGW(kTag, "Repairing unreadable metadata %s bytes=%u head=%.96s", metadata_path.c_str(),
+             static_cast<unsigned>(broken_json.size()), broken_json.c_str());
+
+    struct stat wav_stat = {};
+    const bool has_wav = stat((base_path + ".wav").c_str(), &wav_stat) == 0;
+    struct stat txt_stat = {};
+    const bool has_txt = stat((base_path + ".txt").c_str(), &txt_stat) == 0 && txt_stat.st_size > 0;
+    struct stat json_stat = {};
+    const int64_t mtime = has_wav ? static_cast<int64_t>(wav_stat.st_mtime)
+                          : stat(metadata_path.c_str(), &json_stat) == 0
+                              ? static_cast<int64_t>(json_stat.st_mtime)
+                              : 0;
+
+    ArchiveMetadata repaired = {};
+    repaired.version = kMetadataVersion;
+    repaired.recording_id = id;
+    repaired.created_unix_seconds = mtime;
+    repaired.created_local_date = FormatLocalDate(mtime, &repaired.time_valid);
+    // WAV: 44-byte header, 16 kHz mono 16-bit.
+    repaired.duration_ms =
+        has_wav && wav_stat.st_size > 44
+            ? static_cast<uint32_t>((static_cast<int64_t>(wav_stat.st_size) - 44) / 32)
+            : 0;
+    repaired.has_transcript = has_txt;
+    repaired.pending_transcription = !has_txt && has_wav;
+    const size_t slash = directory.find_last_of('/');
+    const std::string folder = slash == std::string::npos ? directory : directory.substr(slash + 1);
+    repaired.tag = folder == "todos" ? RecordingTag::kTask : RecordingTag::kNote;
+
+    const std::string json = SerializeMetadata(repaired);
+    if (!WriteFileBytes(metadata_path, json.data(), json.size())) {
+        ESP_LOGW(kTag, "Could not write repaired metadata %s", metadata_path.c_str());
+    }
+    *metadata = repaired;
+    return true;
+}
+
 std::array<std::string, 2> CandidateBasePaths(const std::string& mount_point,
                                               const std::string& recording_id)
 {
@@ -644,7 +713,30 @@ esp_err_t SaveTranscriptOnMountedFilesystem(const char* mount_point, void* conte
 
     ArchiveMetadata metadata = {};
     std::string metadata_json;
-    if (ReadTextFile(result.metadata_path, &metadata_json) && ParseMetadata(metadata_json, &metadata)) {
+    // A fresh take's JSON has been seen failing here (live transcript, never on retry): try a
+    // few times and log whether the open/read or the parse failed, so the note is not lost.
+    bool metadata_ok = false;
+    for (int attempt = 0; attempt < 3 && !metadata_ok; ++attempt) {
+        if (attempt > 0) {
+            vTaskDelay(pdMS_TO_TICKS(150));
+        }
+        metadata_json.clear();
+        errno = 0;
+        if (!ReadTextFile(result.metadata_path, &metadata_json)) {
+            ESP_LOGW(kTag, "Transcript: metadata read failed (try %d): %s errno=%d (%s)",
+                     attempt + 1, result.metadata_path.c_str(), errno, std::strerror(errno));
+            continue;
+        }
+        metadata = {};
+        if (!ParseMetadata(metadata_json, &metadata)) {
+            ESP_LOGW(kTag, "Transcript: metadata parse failed (try %d): %s bytes=%u head=%.80s",
+                     attempt + 1, result.metadata_path.c_str(),
+                     static_cast<unsigned>(metadata_json.size()), metadata_json.c_str());
+            continue;
+        }
+        metadata_ok = true;
+    }
+    if (metadata_ok) {
         metadata.has_transcript = true;
         metadata.pending_transcription = false;
         metadata.last_transcription_error.clear();
@@ -747,7 +839,8 @@ esp_err_t ScanDirectoryInto(const std::string& directory, Snapshot* snapshot)
             break;
         }
         ArchiveMetadata metadata = {};
-        if (!ParseMetadata(json, &metadata)) {
+        if (!ParseMetadata(json, &metadata) &&
+            !RecoverMetadata(directory, name, json, &metadata)) {
             continue;  // corrupt metadata; skip this entry
         }
 
@@ -1098,7 +1191,8 @@ esp_err_t ListEntriesInDirectory(const std::string& directory, std::vector<Recor
             break;
         }
         ArchiveMetadata metadata = {};
-        if (!ParseMetadata(json, &metadata)) {
+        if (!ParseMetadata(json, &metadata) &&
+            !RecoverMetadata(directory, name, json, &metadata)) {
             continue;  // corrupt metadata; skip this entry
         }
 

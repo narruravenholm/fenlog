@@ -221,7 +221,8 @@ Geometry BuildGeometry(int portrait_height, const SelectModalState& state)
     int top = state.bottom_y > 0 ? state.bottom_y - height
               : state.multi_select && 246 + height <= design::layout::kFooterTop - 8 ? 246
                                                                                   : kActionTop;
-    if (state.bottom_y <= 0 && top + height > design::layout::kFooterTop - 8) {
+    if (state.bottom_y <= 0 &&
+        (state.centered || top + height > design::layout::kFooterTop - 8)) {
         top = std::max(design::layout::kStatusBarHeight + 8, (portrait_height - height) / 2);
     }
     if (g.long_body && state.bottom_y <= 0) {

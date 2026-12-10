@@ -971,7 +971,7 @@ void SyncNow()
             toast.body_text = "Sync needs a Fenlog server";
             toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kRefresh);
         }
-        (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+        (void)overlay_runtime::ShowToastForDuration(toast, 3000);
         return;
     }
     if (!wifi_service::IsConnected()) {
@@ -1208,12 +1208,35 @@ recording_session_service::Context BuildRecordingSessionContext()
     return context;
 }
 
+// "Save to" pick: the archive save writes the WAV to SD (seconds), so it runs on its own
+// one-shot task instead of the button task that delivered the FN press.
+void RecordingSaveTaskEntry(void* arg)
+{
+    const int index = static_cast<int>(reinterpret_cast<intptr_t>(arg));
+    (void)recording_session_service::SubmitTagSelection(index);
+    vTaskDelete(nullptr);
+}
+
+void SubmitRecordingTagInBackground(int selected_index)
+{
+    const BaseType_t created = xTaskCreatePinnedToCore(
+        RecordingSaveTaskEntry, "rec_save", 8192,
+        reinterpret_cast<void*>(static_cast<intptr_t>(selected_index)),
+        chroninkle_task_config::kPriorityRecordingSave, nullptr,
+        chroninkle_task_config::kAppCore);
+    if (created != pdPASS) {
+        ESP_LOGW(kTag, "Recording save task creation failed, saving inline");
+        (void)recording_session_service::SubmitTagSelection(selected_index);
+    }
+}
+
 epaper_ui::SelectModalState BuildRecordingTagSelectModalState()
 {
     epaper_ui::SelectModalState state = {};
     state.visible = true;
     state.title_text = "Save to";
     state.selected_index = 0;
+    state.centered = true;  // like the other confirm popups, mid-screen
     // Note / Todo / Shopping / Discard -- Topic is only reached via "+ Add by voice".
     for (const auto& option : recording_session_service::TagOptions()) {
         if (option.is_topic) {
@@ -1381,7 +1404,7 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
             } else {
                 toast = BuildToast(event.snapshot.last_status_message.c_str(), EmbeddedIconId::kClose);
             }
-            const esp_err_t err = overlay_runtime::ShowToastForDuration(toast, 2500);
+            const esp_err_t err = overlay_runtime::ShowToastForDuration(toast, 3000);
             FlushOverlayFeedback();
             if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
                 ESP_LOGW(kTag, "Show recording completion toast failed: %s",
@@ -1749,8 +1772,7 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
                 overlay_result.select_modal_checked_items) &&
             !details_page_runtime::HandleTopicsSelectionSubmit(
                 overlay_result.select_modal_checked_items)) {
-            (void)recording_session_service::SubmitTagSelection(
-                overlay_result.select_modal_selected_index);
+            SubmitRecordingTagInBackground(overlay_result.select_modal_selected_index);
         }
         ShowDetailsScreenIfRequested();
         ShowBookReaderScreenIfRequested();
@@ -1795,10 +1817,8 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         return;
     }
 
-    if (storage_service::IsWriteBusy()) {
-        ESP_LOGI(kTag, "Button ignored while storage write is active");
-        return;
-    }
+    // Buttons keep working while a take is written to SD (the save runs on its own task). A
+    // new take is still refused mid-write: recording_session_service blocks it (kStorageBusy).
 
     // No UP+power shutdown chord on this board. That gesture existed for the Sticky's
     // discrete power latch; here the AXP2101 owns power-off through its own key, so a
@@ -2390,7 +2410,7 @@ void HandleTranscriptionRetryEvent(const transcription_retry_service::Event& eve
                " failed - retrying later";
     }
     const esp_err_t err =
-        overlay_runtime::ShowToastForDuration(BuildToast(text.c_str(), icon), 2500);
+        overlay_runtime::ShowToastForDuration(BuildToast(text.c_str(), icon), 3000);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Show transcription retry toast failed: %s", esp_err_to_name(err));
     }

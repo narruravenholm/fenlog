@@ -353,8 +353,11 @@ void DrawSplashScreen(uint8_t* framebuffer)
     DrawFenlogPaw(framebuffer, (kPortraitWidth - kPawSize) / 2, kPawTop);
     constexpr std::string_view kWordmark = "Fenlog";
     const int wordmark_width = epaper_ui::MeasureText(design::TypographyRole::kWordmark, kWordmark);
+    // The paw's ink ends at y+175 of its 200 box (pad: 115 + 60); the wordmark sits right
+    // under the ink, not under the empty box, so the two read as one logo.
+    constexpr int kPawInkBottom = 175;
     DrawSplashText(framebuffer, (kPortraitWidth - wordmark_width) / 2,
-                   kPawTop + kPawSize + design::spacing::k16, kWordmark,
+                   kPawTop + kPawInkBottom + design::spacing::k8, kWordmark,
                    design::TypographyRole::kWordmark);
 
     DrawSplashText(framebuffer, label_x, label_y, kAttributionLabel, design::TypographyRole::kLabelSmall);
@@ -2145,7 +2148,7 @@ esp_err_t WakeDisplay()
     return ESP_OK;
 }
 
-esp_err_t WakeDisplayToScreen(ScreenId screen)
+esp_err_t WakeDisplayToScreen(ScreenId screen, RefreshMode refresh_mode)
 {
     if (!s_initialized) {
         return ESP_ERR_INVALID_STATE;
@@ -2154,10 +2157,10 @@ esp_err_t WakeDisplayToScreen(ScreenId screen)
     std::lock_guard<std::mutex> lock(s_panel_mutex);
     s_current_screen.store(screen, std::memory_order_relaxed);
     if (!s_display_sleeping) {
-        return RefreshCurrentScreenLocked(RefreshMode::kPartial);
+        return RefreshCurrentScreenLocked(refresh_mode);
     }
 
-    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kPartial),
+    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(refresh_mode),
                         kTag,
                         "display wake-to-screen refresh failed");
     s_display_sleeping = false;

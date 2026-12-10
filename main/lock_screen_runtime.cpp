@@ -272,7 +272,10 @@ esp_err_t ShowImpl(bool for_shutdown)
     // has genuinely landed (the previous async SetCurrentScreen path raced ForceDisplaySleep's
     // own async dispatch through a completely separate queue/task, with no ordering guarantee
     // between the two).
-    const esp_err_t err = display_service::WakeDisplayToScreen(display_service::ScreenId::kLockScreen);
+    // A full refresh here: lock and power-off are the two screens that stay up for hours, so
+    // they get a clean flash instead of carrying the ghosting of the last partial updates.
+    const esp_err_t err = display_service::WakeDisplayToScreen(
+        display_service::ScreenId::kLockScreen, display_service::RefreshMode::kFull);
     if (err != ESP_OK) {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_active = already_active;

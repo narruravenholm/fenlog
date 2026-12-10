@@ -58,7 +58,9 @@ Axp2101::Axp2101(i2c_master_bus_handle_t i2c_bus, uint8_t addr,
     interrupt_isr_queue_ = xQueueCreate(kInterruptQueueDepth, sizeof(uint32_t));
     ESP_ERROR_CHECK(ConfigureInterruptPin());
     BaseType_t created =
-        xTaskCreatePinnedToCore(InterruptTaskEntry, "axp2101_irq", 3072, this,
+        // The app's power-key callbacks run on this task (lock screen paint, shutdown), so it
+        // needs a real stack: 3 KB overflowed on a lock with a full panel refresh.
+        xTaskCreatePinnedToCore(InterruptTaskEntry, "axp2101_irq", 8192, this,
                                 kInterruptTaskPriority, &interrupt_task_handle_,
                                 kInterruptTaskCore);
     assert(created == pdPASS);

@@ -32,6 +32,9 @@ inline constexpr UBaseType_t kPriorityGemini = 2;
 // gemini_service's own shared worker task: it blocks waiting on a transcription result that
 // is itself queued onto that same worker, which would never get a turn to run.
 inline constexpr UBaseType_t kPriorityTranscriptionRetry = 2;
+// One-shot task that saves a take picked in the "Save to" popup: the SD write takes seconds
+// and must not run on the button task, or the rocker stops responding until it is done.
+inline constexpr UBaseType_t kPriorityRecordingSave = 2;
 // Background battery/RTC telemetry poll. Low priority on purpose: it caches
 // last-good values off the UI path, so a poll that loses a race to SD/display
 // bus activity simply retries on the next cycle without ever blocking a refresh.

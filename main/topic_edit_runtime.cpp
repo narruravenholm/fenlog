@@ -47,7 +47,7 @@ bool Show(const std::string& recording_id,
         epaper_ui::ToastState toast = {};
         toast.visible = true;
         toast.body_text = "No topics yet - add one in Settings > Topics";
-        (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+        (void)overlay_runtime::ShowToastForDuration(toast, 3000);
         return false;
     }
     std::vector<std::string> kept;
