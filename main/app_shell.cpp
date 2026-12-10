@@ -21,6 +21,7 @@
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "feature_flags.h"
 #include "feedback_service.h"
 #include "power_runtime.h"
@@ -1267,7 +1268,7 @@ void HandleTranscriptionEvent(const transcription_service::Event& event, void*)
              static_cast<unsigned>(event.snapshot.last_transcript.size()));
     recording_session_service::HandleTranscriptionEvent(event);
     if (!event.snapshot.request_in_flight) {
-        DrainTranscriptionQueue(recording_archive_service::GetSnapshot().pending_transcription_count);
+        DrainTranscriptionQueue(1);  // the timer re-reads the real count, outside this handler
     }
 }
 
@@ -2092,13 +2093,39 @@ void InitTimezoneService()
 
 // Takes recorded while another was transcribing wait as "pending": start the queue as soon as
 // the transcriber is free (and Gemini is reachable), so every take is transcribed in turn.
-void DrainTranscriptionQueue(int pending)
+// Runs on the esp_timer task, never inside a service's event handler: transcription_service
+// notifies with its own mutex held, so reading its snapshot from a handler deadlocks.
+void DrainTranscriptionQueueTimerCallback(void*)
 {
+    const int pending = recording_archive_service::GetSnapshot().pending_transcription_count;
     if (pending > 0 && s_wifi_connected.load(std::memory_order_relaxed) &&
         s_gemini_ready.load(std::memory_order_relaxed) && power_runtime::SyncAllowed() &&
         !transcription_service::GetSnapshot().request_in_flight) {
         (void)transcription_retry_service::RetryPending();
     }
+}
+
+void DrainTranscriptionQueue(int pending)
+{
+    static esp_timer_handle_t s_drain_timer = nullptr;
+    if (pending <= 0) {
+        return;
+    }
+    if (s_drain_timer == nullptr) {
+        const esp_timer_create_args_t args = {
+            .callback = &DrainTranscriptionQueueTimerCallback,
+            .arg = nullptr,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "drain_queue",
+            .skip_unhandled_events = true,
+        };
+        if (esp_timer_create(&args, &s_drain_timer) != ESP_OK) {
+            s_drain_timer = nullptr;
+            return;
+        }
+    }
+    (void)esp_timer_stop(s_drain_timer);  // restart: one check after the burst of events
+    (void)esp_timer_start_once(s_drain_timer, 700 * 1000);
 }
 
 void HandleRecordingArchiveEvent(const recording_archive_service::Event& event, void*)
