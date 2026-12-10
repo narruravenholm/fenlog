@@ -957,6 +957,23 @@ void SyncNow()
 {
     epaper_ui::ToastState toast = {};
     toast.visible = true;
+    if (!feature_flags::ServerConnected()) {
+        // Gemini mode has nothing to sync with: Sync only re-queues recordings still waiting
+        // for a transcript (failed ones too); otherwise it says a server is needed.
+        if (!wifi_service::IsConnected()) {
+            toast.body_text = "Offline - connect Wi-Fi first";
+            toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kWifiConfig);
+        } else if (transcription_retry_service::HasRetryableRecordings() &&
+                   transcription_retry_service::RetryPending(true)) {
+            toast.body_text = "Transcribing waiting recordings...";
+            toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kTranscribe);
+        } else {
+            toast.body_text = "Sync needs a Fenlog server";
+            toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kRefresh);
+        }
+        (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+        return;
+    }
     if (!wifi_service::IsConnected()) {
         toast.body_text = "Offline - connect Wi-Fi first";
         toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kWifiConfig);
@@ -1288,6 +1305,12 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
                  ? "<none>"
                  : event.snapshot.last_error_code.c_str());
 
+    // A voice-added topic shows a pending / failed row on the topic list: repaint it when the
+    // job state moves (only repaints when that page is on screen).
+    if (event.snapshot.last_topic_action != recording_session_service::TopicActionState::kNone) {
+        (void)settings_topics_page_runtime::SyncFromTopicService(true);
+    }
+
     bool should_emit_feedback = false;
     {
         std::lock_guard<std::mutex> lock(s_recording_session_feedback_mutex);
@@ -1305,6 +1328,10 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
 
     switch (event.snapshot.phase) {
         case recording_session_service::Phase::kAwaitingTagSelection: {
+            // Only Home / Lock ask where a take goes; a list or topic page files it directly.
+            if (!event.snapshot.asks_destination) {
+                break;
+            }
             time_page_runtime::ClearPendingSelectModal();
             settings_todos_page_runtime::ClearPendingSelectModal();
             wifi_page_runtime::ClearPendingSelectModal();
@@ -1317,8 +1344,9 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
             break;
         }
         case recording_session_service::Phase::kTranscribing: {
-            const esp_err_t err = overlay_runtime::ShowToast(
-                BuildToast("Transcribing recording...", EmbeddedIconId::kTranscribe));
+            // A short heads-up only: the list row shows "Transcribing..." until it is done.
+            const esp_err_t err = overlay_runtime::ShowToastForDuration(
+                BuildToast("Transcribing recording...", EmbeddedIconId::kTranscribe), 2500);
             FlushOverlayFeedback();
             if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
                 ESP_LOGW(kTag, "Show transcription toast failed: %s", esp_err_to_name(err));
@@ -2066,9 +2094,9 @@ void InitOverlayRuntime()
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "Overlay runtime init failed: %s", esp_err_to_name(err));
     }
-    // Delete on a follow-up sticky unpins it (the recording itself stays in Notes/Todos).
+    // Delete on a follow-up card deletes the whole entry (from Notes / Todos too), not just the pin.
     overlay_runtime::SetStickyDeleteHandler([](const std::string& recording_id) {
-        (void)recording_archive_service::MarkRecordingFollowUp(recording_id, false, false);
+        (void)recording_archive_service::DeleteRecording(recording_id);
     });
 }
 
@@ -2103,6 +2131,48 @@ void DrainTranscriptionQueueTimerCallback(void*)
         !transcription_service::GetSnapshot().request_in_flight) {
         (void)transcription_retry_service::RetryPending();
     }
+}
+
+// Slow background re-check for recordings stuck without a transcript (failed or never sent):
+// 5, 15, then every 30 minutes; back to 5 after a batch that cleared everything. One esp_timer,
+// nothing runs while there is nothing to do.
+std::atomic<int> s_stale_retry_stage{0};
+
+void ScheduleStaleTranscriptionRetry();
+
+void StaleTranscriptionRetryTimerCallback(void*)
+{
+    if (s_wifi_connected.load(std::memory_order_relaxed) &&
+        s_gemini_ready.load(std::memory_order_relaxed) && power_runtime::SyncAllowed() &&
+        !transcription_service::GetSnapshot().request_in_flight) {
+        (void)transcription_retry_service::RetryPending(true);
+    }
+    const int stage = s_stale_retry_stage.load(std::memory_order_relaxed);
+    s_stale_retry_stage.store(std::min(stage + 1, 2), std::memory_order_relaxed);
+    ScheduleStaleTranscriptionRetry();
+}
+
+void ScheduleStaleTranscriptionRetry()
+{
+    static esp_timer_handle_t s_stale_timer = nullptr;
+    if (s_stale_timer == nullptr) {
+        const esp_timer_create_args_t args = {
+            .callback = &StaleTranscriptionRetryTimerCallback,
+            .arg = nullptr,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "stale_retry",
+            .skip_unhandled_events = true,
+        };
+        if (esp_timer_create(&args, &s_stale_timer) != ESP_OK) {
+            s_stale_timer = nullptr;
+            return;
+        }
+    }
+    constexpr int64_t kMinuteUs = 60LL * 1000 * 1000;
+    const int stage = s_stale_retry_stage.load(std::memory_order_relaxed);
+    const int64_t delay_us = (stage <= 0 ? 5 : stage == 1 ? 15 : 30) * kMinuteUs;
+    (void)esp_timer_stop(s_stale_timer);
+    (void)esp_timer_start_once(s_stale_timer, delay_us);
 }
 
 void DrainTranscriptionQueue(int pending)
@@ -2299,6 +2369,9 @@ void HandleTranscriptionRetryEvent(const transcription_retry_service::Event& eve
         return;
     }
     s_last_transcription_retry_generation = s.last_batch_generation;
+    if (s.last_batch_failed == 0) {
+        s_stale_retry_stage.store(0, std::memory_order_relaxed);  // all clear: re-check soon again
+    }
 
     std::string text;
     EmbeddedIconId icon = EmbeddedIconId::kCheck;
@@ -2308,12 +2381,13 @@ void HandleTranscriptionRetryEvent(const transcription_retry_service::Event& eve
     } else if (s.last_batch_succeeded == 0) {
         icon = EmbeddedIconId::kClose;
         text = std::to_string(s.last_batch_failed) +
-               (s.last_batch_failed == 1 ? " note needs manual retry" : " notes need manual retry");
+               (s.last_batch_failed == 1 ? " note failed - retrying later"
+                                         : " notes failed - retrying later");
     } else {
         icon = EmbeddedIconId::kClose;
         text = std::to_string(s.last_batch_succeeded) + " transcribed, " +
                std::to_string(s.last_batch_failed) +
-               (s.last_batch_failed == 1 ? " needs manual retry" : " need manual retry");
+               " failed - retrying later";
     }
     const esp_err_t err =
         overlay_runtime::ShowToastForDuration(BuildToast(text.c_str(), icon), 2500);
@@ -2329,6 +2403,7 @@ void InitTranscriptionRetryService()
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "Transcription retry service init failed: %s", esp_err_to_name(err));
     }
+    ScheduleStaleTranscriptionRetry();  // first slow re-check of stuck recordings in 5 min
 }
 
 void InitRecordingSessionService()

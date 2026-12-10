@@ -120,10 +120,13 @@ This is the core interaction:
      **Discard** (throws it away). Your pick is final.
    - **Any other screen** — the AI decides between Note, Todo and Shopping.
    - **On a topic list** (Settings > Topics > Notes, Todos or Shopping) —
-     the take becomes a new topic in that list (see [Topics](#topics)).
+     the take becomes a new topic in that list straight away, no popup (see
+     [Topics](#topics)). While it is transcribed a "Transcribing..." row
+     sits at the bottom of the list; if no name could be caught, that row
+     says **Couldn't catch a name** — select it to try the same take again.
 5. **Transcription.** With WiFi and a Gemini key, Fenlog transcribes the
-   recording in the background (a brief "Transcribing recording..."
-   message). Without a key, a simple word rule sorts recordings started outside a
+   recording in the background (a "Transcribing recording..." message for
+   a few seconds; the entry itself shows "Transcribing..." until done). Without a key, a simple word rule sorts recordings started outside a
    list ("remind me", "ich muss" → Todo; "buy", "einkaufen" → Shopping).
 
 **Record as often as you like**, on any screen: while one take is still
@@ -159,6 +162,12 @@ alarm - due 14:00" and its title, or "2 alarms due - since 14:00").
 The footer has **Settings**, **Refresh** and the **Mic**. **Refresh** syncs:
 it retries every recording that is still waiting for a transcript and
 re-reads the SD card. Offline it tells you to connect WiFi first.
+Without a Fenlog server (Gemini only) there is nothing to sync: Refresh
+sends every recording still without a transcript (including failed ones)
+to Gemini again, one after the other with a short pause, or says "Sync
+needs a Fenlog server" when none is waiting. You never have to retry by
+hand: recordings stuck without a transcript are retried on their own
+after 5, 15 and then every 30 minutes while WiFi is on.
 
 Move between them by tilting the rocker and pressing it in to **Select**.
 
@@ -209,9 +218,14 @@ A couple of notes on these:
   Todo after the fact, without re-recording it.
 - **Follow up on Home opens sticky cards**, one per follow-up, over the
   Home screen: date and "1 / 4" on top, the tag, time and length, then the
-  text (press it to scroll a long one). The buttons below are **Close**,
-  **Delete** (removes it from Follow up; the recording itself stays),
-  **previous** and **next**. With nothing pinned it says "All caught up".
+  text. A text too long for its box gets a scrollbar and is selected
+  first: the rocker scrolls it, past the end you move on to the buttons
+  (pressing it does nothing). A short text is skipped; you start on Home.
+  The buttons below are **Home**, **Delete** (deletes the whole entry, also
+  from Notes / Todos), **previous** and **next**. Previous is greyed out on
+  the first card, next on the last (both with a single card); greyed
+  buttons can't be selected. **Back** closes the cards. With nothing
+  pinned it says "All caught up".
 - **Complete follow-up** (on the Follow-up screen) is one-way — it marks
   the item done and clears the follow-up flag, rather than toggling back
   and forth.
@@ -265,7 +279,9 @@ oat milk"). Items are grouped by category: the item's first topic, so the
 AI (or you) can sort them; items without one land under OTHER.
 
 - Open a category, then press an item to **tick it off**. Ticked items turn
-  grey, move to the bottom and are deleted after a day.
+  grey, move to the bottom of their category and are deleted after a day.
+  Without a server (one plain list, no heading) ticked items sit below a
+  light grey line.
 - The footer has Home, **Tag** (edit the categories) and **Info**
   ("How Shopping works"). Without a Fenlog server the list has no
   categories and the Tag button is greyed out.
@@ -325,7 +341,9 @@ storage, from Settings > Storage) and they'll show up here.
   are tidied for display: `notes-from-berlin.txt` shows as "Notes From
   Berlin" (the file itself is not renamed). A subfolder shows with a `>`;
   select it to open it ("Books > Classics"), tap the Record button to go
-  back up. With no books, the page explains how to copy some over USB.
+  back up. With no books, the page explains how to copy some over USB;
+  a dashed line below says books can also be uploaded over the internet
+  (greyed out without a Fenlog server).
   Tilt the rocker to move between them, and select one to open a menu with:
   - **Continue reading** — opens the book at the page you last left it on.
   - **Start from the beginning** — opens the book at page one, overwriting

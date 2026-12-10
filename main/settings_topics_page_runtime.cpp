@@ -349,6 +349,19 @@ esp_err_t SyncFromTopicService(bool request_refresh_if_active)
 
 bool ShowItemActionsModal()
 {
+    // The "Couldn't catch a name" row (last, after the topics): transcribe the kept take again.
+    // Decided under the page lock, retried outside it (the retry notifies back into this page).
+    bool retry_voice_topic = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        retry_voice_topic =
+            s_coordinator.section() >= 0 && s_coordinator.HasFailedVoiceTopic() &&
+            s_coordinator.FocusedTopicIndex() ==
+                static_cast<int>(s_coordinator.SectionTopics(topic_service::GetSnapshot()).size());
+    }
+    if (retry_voice_topic) {
+        return recording_session_service::RetryFailedTopicCapture();
+    }
     epaper_ui::SelectModalState modal = {};
     {
         std::lock_guard<std::mutex> lock(s_mutex);

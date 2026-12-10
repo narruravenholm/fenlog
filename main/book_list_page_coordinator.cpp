@@ -1,5 +1,7 @@
 #include "book_list_page_coordinator.h"
 
+#include "feature_flags.h"
+
 namespace {
 
 using page_navigation::NavigationItemRole;
@@ -55,6 +57,7 @@ epaper_ui::BookListPageState BookListPageCoordinator::BuildState(
 {
     epaper_ui::BookListPageState state = {};
     state.navigation_focus_index = focus_.index();
+    state.server_connected = feature_flags::ServerConnected();
 
     const int focused_index = FocusedBookIndex();
     state.books_list.items.reserve(books.size());

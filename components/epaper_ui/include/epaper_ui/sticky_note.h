@@ -15,7 +15,8 @@ namespace epaper_ui {
 // page from just below the status bar with a 20px margin on every screen edge, drops a modal-style
 // shadow, and wears the vibe card's surface look. Content is a plain-text date, the header row, and
 // the transcript body (a scroll container). The footer carries a Close button plus Prev/Next chevrons
-// (carousel order) on the right and an "N/M Stickies" counter on the left. Prev/Next wrap around.
+// (carousel order) on the right and an "N/M Stickies" counter on the left. Prev/Next stop at the
+// ends (greyed there).
 enum class StickyNoteControl : int {
     kNone = -1,
     kClose = 0,
@@ -119,6 +120,11 @@ bool HitTestStickyNoteControl(int portrait_width,
                               int x,
                               int y,
                               StickyNoteControl* control);
+
+// Lines the transcript overflows its text box by (0 = it fits, no scrollbar, not focusable).
+int StickyNoteBodyOverflowLines(const StickyNoteState& state);
+// Prev is greyed (and skipped by focus) on the first card, Next on the last.
+bool StickyNoteControlDisabled(const StickyNoteState& state, StickyNoteControl control);
 
 // Draw the whole overlay: shadow, panel, content (tag / header / body) and footer.
 void DrawStickyNote(uint8_t* framebuffer,

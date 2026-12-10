@@ -35,6 +35,8 @@ public:
     // The section's topics in display order: used (incl. pending delete) first, then suggested.
     std::vector<topic_service::Topic> SectionTopics(const topic_service::Snapshot& snapshot) const;
     int RowCount(const topic_service::Snapshot& snapshot) const;
+    // A voice-added topic of this section failed: the list carries a focusable Retry row.
+    bool HasFailedVoiceTopic() const;
 
     epaper_ui::SettingsTopicsPageState BuildState(const topic_service::Snapshot& snapshot) const;
     const page_navigation::NavigationModel& navigation_model() const { return navigation_model_; }

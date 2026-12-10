@@ -160,12 +160,14 @@ void QueuePendingFeedbackLocked(app_interaction::FeedbackCue cue)
     s_feedback_pending = true;
 }
 
-// The sticky overlay roves over 5 targets: the transcript scroll body (index 0) plus the four
-// footer controls (1 = Close, 2 = Delete, 3 = Prev, 4 = Next). With no stickies only Close exists. UP/DOWN scroll the body by this percent when it
-// is "entered" (Details-style), otherwise they rove.
+// The sticky overlay roves over 5 targets: the transcript text box (index 0) plus the four
+// footer controls (1 = Home, 2 = Delete, 3 = Prev, 4 = Next). With no stickies only Home exists.
+// The text box is a focus stop only when it overflows: while focused, UP/DOWN scroll it a line at
+// a time, past the bottom DOWN moves on to Home, past the top UP wraps to the last control. FN on
+// it does nothing. Greyed Prev (first card) / Next (last card) are skipped.
 constexpr int kStickyBodyFocusIndex = 0;
+constexpr int kStickyHomeFocusIndex = 1;
 constexpr int kStickyFocusCount = epaper_ui::kStickyNoteControlCount + 1;
-constexpr int kStickyScrollStepPercent = 10;
 
 bool StickyFocusIsBody(int index)
 {
@@ -211,14 +213,74 @@ void ApplyStickyContentLocked()
     s_sticky_note_state.body_text = item.body_text;
 }
 
+// Whether focus may rest on `index`: the text box only when it scrolls, Prev/Next not when greyed.
+bool StickyFocusEnabledLocked(int index)
+{
+    if (s_sticky_note_items.empty()) {
+        return index == 0;
+    }
+    if (StickyFocusIsBody(index)) {
+        return epaper_ui::StickyNoteBodyOverflowLines(s_sticky_note_state) > 0;
+    }
+    const epaper_ui::StickyNoteControl control = StickyControlForFocusIndex(index);
+    return control != epaper_ui::StickyNoteControl::kNone &&
+           !epaper_ui::StickyNoteControlDisabled(s_sticky_note_state, control);
+}
+
+// Next enabled focus target from `from` in direction `step` (wrapping), or `from` if none.
+int NextStickyFocusLocked(int from, int step)
+{
+    const int count = s_sticky_note_focus.item_count();
+    for (int i = 1; i <= count; ++i) {
+        const int candidate = page_navigation::RovingFocus::WrapIndex(from + step * i, count);
+        if (StickyFocusEnabledLocked(candidate)) {
+            return candidate;
+        }
+    }
+    return from;
+}
+
 void SyncStickyFocusLocked()
 {
     const int index = s_sticky_note_focus.index();
-    s_sticky_note_state.selected_control = StickyControlForFocusIndex(index);
-    // Keep the scroll ring lit while the body is focused or entered (matches the Details page).
-    s_sticky_note_state.scroll_focused =
-        !s_sticky_note_items.empty() &&
-        (StickyFocusIsBody(index) || s_sticky_note_state.scroll_active);
+    const bool body = !s_sticky_note_items.empty() && StickyFocusIsBody(index);
+    s_sticky_note_state.selected_control =
+        body ? epaper_ui::StickyNoteControl::kNone : StickyControlForFocusIndex(index);
+    // Focused text box = scrolling text box: one thick ring, no separate "entered" step.
+    s_sticky_note_state.scroll_focused = body;
+    s_sticky_note_state.scroll_active = body;
+}
+
+// After the card changed: keep focus where it is unless that target just greyed out.
+void RepairStickyFocusLocked()
+{
+    const int index = s_sticky_note_focus.index();
+    if (!StickyFocusEnabledLocked(index)) {
+        int next = NextStickyFocusLocked(index, -1);
+        if (StickyFocusIsBody(next)) {
+            next = kStickyHomeFocusIndex;
+        }
+        (void)s_sticky_note_focus.SetIndex(next);
+    }
+    SyncStickyFocusLocked();
+}
+
+// Scroll the text box by one line; false at the end it is moving toward.
+bool StepStickyScrollLocked(int delta)
+{
+    const int max_first = epaper_ui::StickyNoteBodyOverflowLines(s_sticky_note_state);
+    if (max_first <= 0) {
+        return false;
+    }
+    const int first = max_first * std::clamp(s_sticky_note_state.scroll_position_percent, 0, 100) /
+                      100;
+    const int target = first + (delta > 0 ? 1 : -1);
+    if (target < 0 || target > max_first) {
+        return false;
+    }
+    // Round up so the renderer's floor maps the percent back to exactly this line.
+    s_sticky_note_state.scroll_position_percent = (target * 100 + max_first - 1) / max_first;
+    return true;
 }
 
 void ClearStickyNoteLocked()
@@ -938,24 +1000,22 @@ bool MoveFocus(int delta)
 
         const OverlayRefreshSnapshot before = CaptureOverlayRefreshSnapshotLocked();
         if (s_sticky_note_state.visible) {
-            if (s_sticky_note_state.scroll_active) {
-                // Entered the transcript: UP/DOWN scroll by a fixed percent, clamped [0,100].
-                const shared_page_interactions::ScrollStepResult step =
-                    shared_page_interactions::StepScrollPercent(
-                        s_sticky_note_state.scroll_position_percent, delta,
-                        kStickyScrollStepPercent);
-                if (step.changed) {
-                    s_sticky_note_state.scroll_position_percent = step.value;
-                    refresh_policy = DetermineOverlayRefreshPolicy(
-                        before, CaptureOverlayRefreshSnapshotLocked());
+            const int index = s_sticky_note_focus.index();
+            const int step = delta > 0 ? 1 : -1;
+            if (!s_sticky_note_items.empty() && StickyFocusIsBody(index) &&
+                StepStickyScrollLocked(delta)) {
+                changed = true;  // the focused text box scrolls first
+            } else if (s_sticky_note_focus.item_count() > 0) {
+                // Leaving the bottom of the text box lands on Home; everything else roves.
+                const int next = NextStickyFocusLocked(index, step);
+                if (next != index && s_sticky_note_focus.SetIndex(next)) {
+                    SyncStickyFocusLocked();
                     changed = true;
                 }
-            } else if (s_sticky_note_focus.item_count() > 0 &&
-                       s_sticky_note_focus.Move(delta > 0 ? 1 : -1)) {
-                SyncStickyFocusLocked();
+            }
+            if (changed) {
                 refresh_policy =
                     DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
-                changed = true;
             }
         } else if (s_card_modal_state.visible) {
             if (s_card_modal_focus.item_count() <= 0) {
@@ -1085,14 +1145,11 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
             const int focus_index = s_sticky_note_focus.index();
             if (button_service::IsSelectButton(event.button) &&
                 event.event == button_service::ButtonEvent::kSingleClick) {
-                play_click = true;
                 if (!s_sticky_note_items.empty() && StickyFocusIsBody(focus_index)) {
-                    // OK on the transcript enters scroll mode; inert if already entered.
-                    if (!s_sticky_note_state.scroll_active) {
-                        s_sticky_note_state.scroll_active = true;
-                        SyncStickyFocusLocked();
-                    }
-                } else {
+                    goto done_locked;  // FN on the text box does nothing; the rocker scrolls it
+                }
+                play_click = true;
+                {
                     const epaper_ui::StickyNoteControl control =
                         StickyControlForFocusIndex(focus_index);
                     if (control == epaper_ui::StickyNoteControl::kClose) {
@@ -1112,28 +1169,27 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
                             if (s_sticky_note_items.empty()) {
                                 s_sticky_note_focus.Configure(1, 0);
                             }
-                            SyncStickyFocusLocked();
+                            RepairStickyFocusLocked();
                         }
-                    } else if (control != epaper_ui::StickyNoteControl::kNone) {
+                    } else if (control != epaper_ui::StickyNoteControl::kNone &&
+                               !epaper_ui::StickyNoteControlDisabled(s_sticky_note_state,
+                                                                     control)) {
+                        // Prev/Next stop at the ends (no wrap); a greyed one is never focused.
                         const int count = static_cast<int>(s_sticky_note_items.size());
-                        if (count > 0) {
-                            const int delta =
-                                control == epaper_ui::StickyNoteControl::kNext ? 1 : -1;
-                            s_sticky_note_state.active_index =
-                                page_navigation::RovingFocus::WrapIndex(
-                                    s_sticky_note_state.active_index + delta, count);
-                            ApplyStickyContentLocked();
-                            SyncStickyFocusLocked();
-                        }
+                        const int delta = control == epaper_ui::StickyNoteControl::kNext ? 1 : -1;
+                        s_sticky_note_state.active_index =
+                            std::clamp(s_sticky_note_state.active_index + delta, 0, count - 1);
+                        ApplyStickyContentLocked();
+                        RepairStickyFocusLocked();
                     }
                 }
                 request_refresh = true;
                 refresh_policy =
                     DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
-            } else if (button_service::IsBackGesture(event) && s_sticky_note_state.scroll_active) {
-                // A quick ACTION tap exits the transcript scroll, back to roving the controls.
-                s_sticky_note_state.scroll_active = false;
-                SyncStickyFocusLocked();
+            } else if (button_service::IsBackGesture(event)) {
+                // Back always works here: one step back closes the cards (deletes already stuck).
+                ClearStickyNoteLocked();
+                AdvanceOverlayInteractionGenerationLocked();
                 play_click = true;
                 request_refresh = true;
                 refresh_policy =
@@ -1461,11 +1517,14 @@ esp_err_t ShowStickyNotes(const std::vector<StickyNoteItem>& items)
         s_sticky_note_state = {};
         s_sticky_note_state.visible = true;
         s_sticky_note_state.active_index = 0;
-        // Rove over the transcript body (0) then Close/Prev/Next; start on the body so OK enters scroll.
-        // Empty: a single focus target (Close).
+        // Rove over the text box (0, only when it scrolls) then Home/Delete/Prev/Next: start on
+        // the text box when it scrolls, else on Home. Empty: a single focus target (Home).
         s_sticky_note_focus.Configure(items.empty() ? 1 : kStickyFocusCount,
                                       kStickyBodyFocusIndex);
         ApplyStickyContentLocked();
+        if (!items.empty() && !StickyFocusEnabledLocked(kStickyBodyFocusIndex)) {
+            (void)s_sticky_note_focus.SetIndex(kStickyHomeFocusIndex);
+        }
         SyncStickyFocusLocked();
         AdvanceOverlayInteractionGenerationLocked();
         refresh_policy =

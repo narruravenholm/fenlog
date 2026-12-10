@@ -53,7 +53,7 @@ struct Segment {
     bool bold;
 };
 
-void DrawBooksEmpty(uint8_t* fb, int rw, int rh, int pw, int ph)
+void DrawBooksEmpty(uint8_t* fb, int rw, int rh, int pw, int ph, bool server_connected)
 {
     const auto text = [&](int x, int y, const std::string& value, design::TypographyRole role,
                           uint8_t tone) {
@@ -63,7 +63,7 @@ void DrawBooksEmpty(uint8_t* fb, int rw, int rh, int pw, int ph)
                              uint8_t tone) {
         text(16 + (448 - MeasureText(role, value)) / 2, y, value, role, tone);
     };
-    const UiRect frame = {16, 139, 448, 571};
+    const UiRect frame = {16, 139, 448, 513};
     DrawRoundedPortraitBorder(fb, rw, rh, pw, ph, frame, design::layout::kCornerRadius, 2,
                               design::color::kBlack);
     const EmbeddedImageAsset* usb = project_assets::GetIcon(EmbeddedIconId::kUsbStorage);
@@ -106,8 +106,27 @@ void DrawBooksEmpty(uint8_t* fb, int rw, int rh, int pw, int ph)
             y += 28;
         }
     }
-    centred(686, "Only .txt files \xC2\xB7 folders are OK", design::TypographyRole::kText18,
+    centred(614, "Only .txt files \xC2\xB7 folders are OK", design::TypographyRole::kText18,
             design::color::kTextSecondary);
+
+    // Dashed hint under the frame: web upload with a server; greyed in Gemini mode.
+    const uint8_t hint_tone = server_connected ? design::color::kBlack : design::color::kTextSecondary;
+    const UiRect hint = {16, 667, 448, 44};
+    constexpr int kDash = 6;
+    for (int x = hint.x; x < hint.right(); x += 2 * kDash) {
+        const int w = std::min(kDash, hint.right() - x);
+        FillPortraitRect(fb, rw, rh, pw, ph, {x, hint.y, w, 2}, hint_tone);
+        FillPortraitRect(fb, rw, rh, pw, ph, {x, hint.bottom() - 2, w, 2}, hint_tone);
+    }
+    for (int y = hint.y; y < hint.bottom(); y += 2 * kDash) {
+        const int h = std::min(kDash, hint.bottom() - y);
+        FillPortraitRect(fb, rw, rh, pw, ph, {hint.x, y, 2, h}, hint_tone);
+        FillPortraitRect(fb, rw, rh, pw, ph, {hint.right() - 2, y, 2, h}, hint_tone);
+    }
+    centred(677,
+            server_connected ? "Or upload on fenlog.narru.dev > Books"
+                             : "Or upload from the internet with server",
+            design::TypographyRole::kText18Bold, hint_tone);
 }
 
 }  // namespace
@@ -142,7 +161,8 @@ void DrawBookListPage(uint8_t* framebuffer,
                        title_x, title_y, state.title_text, kTitleRole, design::color::kBlack);
 
     if (state.show_empty) {
-        DrawBooksEmpty(framebuffer, raw_width, raw_height, portrait_width, portrait_height);
+        DrawBooksEmpty(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                       state.server_connected);
     } else {
         DrawSelectList(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                        layout.books_list.x, layout.books_list.y, state.books_list,

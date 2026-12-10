@@ -88,6 +88,8 @@ struct Snapshot {
     std::string last_status_message = {};
     std::string last_error_code = {};
     std::string last_error_message = {};
+    // True while in kAwaitingTagSelection only when the take asks where it goes (Home / Lock).
+    bool asks_destination = false;
 };
 
 struct Event {
@@ -131,6 +133,12 @@ void DisarmTopicCapture();
 // SubmitTagSelection.
 bool ConsumeTopicCaptureArmed();
 int TopicOptionIndex();
+// A voice-added topic still being transcribed (kInProgress) or whose last attempt failed
+// (kFailed), and the section it belongs to; kNone otherwise. Survives the session going idle,
+// so the topic list can show a pending row until the job is done.
+TopicActionState TopicCaptureState(topic_service::Section* section);
+// Retries the last failed voice topic (its clip is kept in RAM until then). False if none.
+bool RetryFailedTopicCapture();
 // Re-run transcription on an already-archived recording (e.g. an audio-only idea). Reuses the
 // live transcription pipeline: on success the transcript is saved to SD and the usual toasts
 // fire. Returns false if it can't start (busy, clip unreadable, provider not ready).

@@ -79,6 +79,10 @@ recording_auto_file::Mode s_next_file_mode = recording_auto_file::Mode::kFixed;
 std::atomic<int64_t> s_topic_capture_armed_us{0};
 std::atomic<int> s_topic_capture_section{0};
 bool s_topic_capture_pending = false;  // the current take started inside the topic window
+// Voice-topic job state for the topic list's pending row (not reset when the session idles).
+std::atomic<int> s_topic_job_state{static_cast<int>(TopicActionState::kNone)};
+std::atomic<int> s_topic_job_section{0};
+recording_service::RecordedClipPtr s_failed_topic_clip = {};  // kept for a manual retry
 
 // Cue tokens make a late callback harmless: every cue we queue bumps the token, so a
 // result that arrives after the session has moved on (cancel, failure, a new recording)
@@ -291,9 +295,11 @@ void AdvanceToTagSelection(const char* reason)
         // Home / Lock screen: ask where it belongs (app_shell shows the "Save to" popup).
         if (s_take_origin == Origin::kAsk && !s_topic_capture_pending) {
             ESP_LOGI(kTag, "Take finished on Home/Lock, asking where it goes (%s)", reason);
+            s_snapshot.asks_destination = true;
             NotifyLocked();
             return;
         }
+        s_snapshot.asks_destination = false;
     }
     // "+ Add by voice" on the topic list armed this take as a new topic.
     if (ConsumeTopicCaptureArmed()) {
@@ -404,26 +410,34 @@ void ProcessTopicFromRecording(recording_service::RecordedClipPtr clip)
 {
     std::string name;
     if (clip && !clip->empty()) {
-        const gemini_service::TranscriptionResult transcription =
-            gemini_service::Transcribe(*clip);
-        if (transcription.success && !transcription.transcript.empty()) {
-            name = ExtractTopicName(transcription.transcript);
+        // One quiet retry: a single dropped request should not cost the user the take.
+        for (int attempt = 0; attempt < 2 && name.empty(); ++attempt) {
+            const gemini_service::TranscriptionResult transcription =
+                gemini_service::Transcribe(*clip);
+            if (transcription.success && !transcription.transcript.empty()) {
+                name = ExtractTopicName(transcription.transcript);
+            }
         }
     }
-    clip.reset();
 
+    const int section = s_topic_job_section.load(std::memory_order_relaxed);
     const std::string created_id = name.empty() ? std::string() : topic_service::Create(
-        name, static_cast<topic_service::Section>(
-                  s_topic_capture_section.load(std::memory_order_relaxed)));
+        name, static_cast<topic_service::Section>(section));
 
     std::lock_guard<std::mutex> lock(s_mutex);
     if (!created_id.empty()) {
+        s_failed_topic_clip.reset();
+        s_topic_job_state.store(static_cast<int>(TopicActionState::kSucceeded));
         s_snapshot.last_topic_action = TopicActionState::kSucceeded;
         s_snapshot.last_status_message = "Added as topic: " + name;
     } else {
+        // Keep the clip so the topic list's "Couldn't catch a name" row can retry it.
+        s_failed_topic_clip = std::move(clip);
+        s_topic_job_state.store(static_cast<int>(TopicActionState::kFailed));
         s_snapshot.last_topic_action = TopicActionState::kFailed;
         s_snapshot.last_status_message = "Couldn't catch a topic name";
     }
+    clip.reset();
     NotifyLocked();
 }
 
@@ -475,6 +489,36 @@ void ArmTopicCapture(topic_service::Section section)
 void DisarmTopicCapture()
 {
     s_topic_capture_armed_us.store(0, std::memory_order_relaxed);
+}
+
+TopicActionState TopicCaptureState(topic_service::Section* section)
+{
+    if (section != nullptr) {
+        *section = static_cast<topic_service::Section>(
+            s_topic_job_section.load(std::memory_order_relaxed));
+    }
+    return static_cast<TopicActionState>(s_topic_job_state.load(std::memory_order_relaxed));
+}
+
+bool RetryFailedTopicCapture()
+{
+    recording_service::RecordedClipPtr clip;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (!s_failed_topic_clip ||
+            s_topic_job_state.load() != static_cast<int>(TopicActionState::kFailed)) {
+            return false;
+        }
+        clip = s_failed_topic_clip;
+        s_failed_topic_clip.reset();
+        s_topic_job_state.store(static_cast<int>(TopicActionState::kInProgress));
+        s_snapshot.last_topic_action = TopicActionState::kInProgress;
+        s_snapshot.last_status_message = kAddingTopicStatus;
+        NotifyLocked();
+    }
+    gemini_service::RunOnWorker(
+        [clip]() mutable { ProcessTopicFromRecording(std::move(clip)); });
+    return true;
 }
 
 bool ConsumeTopicCaptureArmed()
@@ -741,8 +785,11 @@ bool SubmitTagSelection(int selected_index)
         // does right after transcription_service::BeginTranscription accepts a clip.
         recording_service::RecordedClipPtr clip = recording_service::GetRecordedClip();
         recording_service::DiscardClip();
+        s_topic_job_section.store(s_topic_capture_section.load(std::memory_order_relaxed));
+        s_topic_job_state.store(static_cast<int>(TopicActionState::kInProgress));
         {
             std::lock_guard<std::mutex> lock(s_mutex);
+            s_failed_topic_clip.reset();
             s_snapshot.phase = Phase::kComplete;
             s_snapshot.has_clip = false;
             s_snapshot.clip_saved = false;

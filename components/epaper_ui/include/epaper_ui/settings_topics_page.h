@@ -16,6 +16,8 @@ namespace epaper_ui {
 struct SettingsTopicsSuggestedRow {
     std::string label = {};
     std::string value = {};
+    // A voice-added topic still transcribing / failed (mic icon, not an AI suggestion).
+    bool voice = false;
 
     bool operator==(const SettingsTopicsSuggestedRow& other) const = default;
 };
@@ -31,6 +33,8 @@ struct SettingsTopicsPageState {
     std::vector<SettingsTopicsSuggestedRow> suggested = {};
     // Focus over suggested rows (index into `suggested`), -1 = none.
     int selected_suggested = -1;
+    // Section page: the grey line above the footer (how to add one, or why the list is greyed).
+    std::string hint_text = "Hold the mic and say a name to add one.";
 
     bool operator==(const SettingsTopicsPageState& other) const = default;
 };

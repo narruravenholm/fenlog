@@ -10,6 +10,26 @@ via `git log`, not backfilled here.
 
 ### Changed
 
+- Follow-up cards: the text box is a focus stop only when it scrolls; the
+  rocker scrolls it directly and moves on at its ends (FN does nothing).
+  Back closes the cards. Prev/Next are greyed and skipped on the first/last
+  card (no wrap). Delete removes the whole entry, not just the pin.
+- A take recorded on a topic list is added there directly (no "Save to"
+  popup); the list shows a "Transcribing..." row, and a "Couldn't catch a
+  name" row that retries the take. The topic name is retried once quietly.
+- "Transcribing recording..." toast disappears after a few seconds.
+- Gemini-only Sync re-queues every recording without a transcript (failed
+  ones too), one at a time with a pause; otherwise says "Sync needs a
+  Fenlog server". Stuck recordings retry on their own after 5/15/30 min.
+  No more "needs manual retry" toasts.
+- Shopping categories page is greyed out in Gemini-only mode with a note.
+- Shopping without a server: no list heading (items start under the
+  title), ticked items below a light grey line.
+- Books empty page: shorter frame plus a dashed "upload over the internet"
+  hint (greyed without a server), per design S53.
+- Long settings pages scroll all the way down on the last row and stay
+  there when focus moves on to the footer.
+
 - Gemini-only mode (no server): a take stays in the list it was recorded in;
   todos land in Unsorted (Set day plans them), shopping items stay
   uncategorized. AI topics, suggested tags and Sync are greyed out. Info

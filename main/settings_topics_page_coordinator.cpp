@@ -1,6 +1,7 @@
 #include "settings_topics_page_coordinator.h"
 
 #include "feature_flags.h"
+#include "recording_session_service.h"
 
 namespace {
 
@@ -97,9 +98,22 @@ std::vector<topic_service::Topic> SettingsTopicsPageCoordinator::SectionTopics(
     return used;
 }
 
+bool SettingsTopicsPageCoordinator::HasFailedVoiceTopic() const
+{
+    topic_service::Section job_section = topic_service::Section::kNotes;
+    return section_ != kHub &&
+           recording_session_service::TopicCaptureState(&job_section) ==
+               recording_session_service::TopicActionState::kFailed &&
+           static_cast<int>(job_section) == section_;
+}
+
 int SettingsTopicsPageCoordinator::RowCount(const topic_service::Snapshot& snapshot) const
 {
-    return section_ == kHub ? kHubRowCount : static_cast<int>(SectionTopics(snapshot).size());
+    if (section_ == kHub) {
+        return kHubRowCount;
+    }
+    // A failed voice topic adds one focusable "Retry" row after the topics.
+    return static_cast<int>(SectionTopics(snapshot).size()) + (HasFailedVoiceTopic() ? 1 : 0);
 }
 
 epaper_ui::SettingsTopicsPageState SettingsTopicsPageCoordinator::BuildState(
@@ -161,6 +175,26 @@ epaper_ui::SettingsTopicsPageState SettingsTopicsPageCoordinator::BuildState(
             row.value = CountText(count, section_);
         }
         card.rows.push_back(std::move(row));
+    }
+    // A voice-added topic of this section: "Transcribing..." while it runs (not focusable), or a
+    // "Retry" row (focusable, last) when the name could not be caught.
+    topic_service::Section job_section = topic_service::Section::kNotes;
+    const recording_session_service::TopicActionState job =
+        recording_session_service::TopicCaptureState(&job_section);
+    if (static_cast<int>(job_section) == section_) {
+        if (job == recording_session_service::TopicActionState::kInProgress) {
+            state.suggested.push_back({"Transcribing...", "new topic", true});
+        } else if (job == recording_session_service::TopicActionState::kFailed) {
+            state.suggested.push_back({"Couldn't catch a name", "Retry", true});
+        }
+    }
+    // Gemini mode: shopping has no categories (they need a server), so the list is greyed.
+    if (section_ == static_cast<int>(topic_service::Section::kShopping) &&
+        !feature_flags::ServerConnected()) {
+        for (epaper_ui::SettingsCardRow& row : card.rows) {
+            row.disabled = true;
+        }
+        state.hint_text = "Shopping categories need a Fenlog server.";
     }
     state.list.sections.push_back(std::move(card));
     if (focused >= 0 && focused < used_count) {

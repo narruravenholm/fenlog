@@ -232,15 +232,19 @@ int SettingsCardListScroll(int origin_y, int clip_bottom, const SettingsCardList
     // A little air under the last block, so its note never sits on the cut line.
     const int content_bottom = geo.back().bottom + 16;
     const int max_scroll = std::max(0, content_bottom - clip_bottom);
+    // Nothing in the list focused = the footer has focus, reached by stepping past the last
+    // row: stay at the bottom (no jump back to the top of the page).
+    if (state.selected_index < 0) {
+        return max_scroll;
+    }
     UiRect rect = {};
     size_t section = 0;
     if (!FocusRect(state, geo, state.selected_index, &rect, &section)) {
         return 0;
     }
-    // Last focus position of the whole list: scroll all the way down, so the notes under the
-    // last section can be read.
-    if (section + 1 == state.sections.size() &&
-        state.selected_index == geo[section].first_focus + FocusCount(state.sections[section]) - 1) {
+    // Last focus position of the whole list: scroll all the way down, so whatever sits under it
+    // (notes, a QR block without a focus stop) can be read before focus moves on to Home.
+    if (state.selected_index == SettingsCardListRowCount(state) - 1) {
         return max_scroll;
     }
     // Keep the whole section block visible where it fits, and its note with the last rows.

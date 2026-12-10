@@ -19,6 +19,9 @@ struct BookListPageState {
     SelectListState books_list = {};
     // Shown instead of the list when the folder has no books (design "Books - empty").
     bool show_empty = false;
+    // Empty page's dashed hint at the bottom: "upload on the web" with a server, greyed
+    // "needs a server" wording in Gemini mode (design S53 / S53 no-server).
+    bool server_connected = false;
 
     bool operator==(const BookListPageState& other) const = default;
 };

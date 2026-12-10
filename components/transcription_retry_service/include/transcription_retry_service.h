@@ -33,7 +33,12 @@ Snapshot GetSnapshot();
 
 // Kicks a background retry pass over every archived recording with pending_transcription=true.
 // No-op (returns false immediately) if a batch is already running or nothing is pending.
-bool RetryPending();
+// Transcribes every recording waiting in the queue, one at a time with a short pause between
+// them. include_failed also re-queues recordings whose earlier attempt failed (Sync button and
+// the slow background re-check), so nothing is ever left for a manual retry.
+bool RetryPending(bool include_failed = false);
+// Whether any recording still needs a transcript (pending, or failed and retryable).
+bool HasRetryableRecordings();
 
 }  // namespace transcription_retry_service
 

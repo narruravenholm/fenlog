@@ -118,6 +118,27 @@ StickyNoteControlRects StickyNoteControlBounds(int portrait_width,
     return {layout.controls[0], layout.controls[1], layout.controls[2], layout.controls[3]};
 }
 
+int StickyNoteBodyOverflowLines(const StickyNoteState& state)
+{
+    if (state.sticky_count <= 0) {
+        return 0;
+    }
+    const int total = static_cast<int>(
+        WrapTextToWidth(design::TypographyRole::kLabelSmall, state.body_text, kBodyTextW).size());
+    return std::max(0, total - kBodyLines);
+}
+
+bool StickyNoteControlDisabled(const StickyNoteState& state, StickyNoteControl control)
+{
+    if (control == StickyNoteControl::kPrev) {
+        return state.active_index <= 0;
+    }
+    if (control == StickyNoteControl::kNext) {
+        return state.active_index >= state.sticky_count - 1;
+    }
+    return false;
+}
+
 bool HitTestStickyNoteControl(int portrait_width,
                               int portrait_height,
                               const StickyNoteState& state,
@@ -209,12 +230,25 @@ void DrawStickyNote(uint8_t* framebuffer,
 
     const auto tile = [&](int index, const EmbeddedImageAsset* asset) {
         const UiRect r = {kTileX[static_cast<size_t>(index)], kTileY, kTileW, kTileH};
-        const bool selected = state.selected_control == kControlSelections[static_cast<size_t>(index)];
+        const StickyNoteControl control = kControlSelections[static_cast<size_t>(index)];
+        const bool disabled = state.sticky_count > 0 && StickyNoteControlDisabled(state, control);
+        const bool selected = !disabled && state.selected_control == control;
         FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                                 r, 4, selected ? kBlack : kGrey);
         DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
                                   portrait_height, r, 4, 2, kBlack);
         icon(r.x + 25, r.y + 18, 36, asset, selected ? kWhite : kBlack);
+        if (disabled) {
+            // Greyed: clear every other icon pixel (the same checkerboard as grey text).
+            for (int py = r.y + 18; py < r.y + 54; ++py) {
+                for (int px = r.x + 25; px < r.x + 61; ++px) {
+                    if (((px + py) & 1) != 0) {
+                        DrawPortraitPixel(framebuffer, raw_width, raw_height, portrait_width,
+                                          portrait_height, px, py, false);
+                    }
+                }
+            }
+        }
     };
     const EmbeddedImageAsset* home = &epaper_icons::kHome;
 

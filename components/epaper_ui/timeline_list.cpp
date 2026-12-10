@@ -58,7 +58,7 @@ constexpr int kArchiveRowHeight = 72;
 constexpr int kGroupGap = 12;
 constexpr int kScrollbarWidth = 4;
 
-enum class BlockKind : uint8_t { kChip, kSection, kItem, kEmpty };
+enum class BlockKind : uint8_t { kChip, kSection, kItem, kEmpty, kDoneDivider };
 
 struct Block {
     BlockKind kind = BlockKind::kItem;
@@ -120,8 +120,12 @@ std::vector<Block> BuildBlocks(const TimelineListState& state, int view_height)
         const int gi = static_cast<int>(g);
         switch (variant) {
             case TimelineVariant::kShopping:
-                blocks.push_back({BlockKind::kSection, gi, -1, y, 22});
-                y += 22;
+                // Gemini mode has one unnamed list: no header, the items start right under the
+                // title. Server mode heads each category.
+                if (!group.label_text.empty()) {
+                    blocks.push_back({BlockKind::kSection, gi, -1, y, 22});
+                    y += 22;
+                }
                 break;
             case TimelineVariant::kArchive:
                 break;
@@ -136,6 +140,12 @@ std::vector<Block> BuildBlocks(const TimelineListState& state, int view_height)
                 break;
         }
         for (size_t i = 0; i < group.items.size(); ++i) {
+            // Plain shopping list: ticked items sit below a light grey rule.
+            if (variant == TimelineVariant::kShopping && group.label_text.empty() && i > 0 &&
+                group.items[i].accessory.checked && !group.items[i - 1].accessory.checked) {
+                blocks.push_back({BlockKind::kDoneDivider, gi, -1, y, 17});
+                y += 17;
+            }
             const int h = ItemHeight(variant);
             blocks.push_back({BlockKind::kItem, gi, static_cast<int>(i), y, h});
             y += h;
@@ -545,6 +555,11 @@ void DrawTimelineList(uint8_t* framebuffer,
                     c.Text(ox + 4, y, UpperCase(
                                            state.groups[static_cast<size_t>(block.group)].label_text),
                            kSectionRole, kGreyText);
+                }
+                break;
+            case BlockKind::kDoneDivider:
+                if (c.Visible(y, block.height)) {
+                    c.Fill({ox + 16, y + 6, 432, 2}, kGrey);
                 }
                 break;
             case BlockKind::kEmpty: {

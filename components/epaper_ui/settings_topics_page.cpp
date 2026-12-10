@@ -2,7 +2,9 @@
 
 #include <algorithm>
 
+#include "asset_manifest.h"
 #include "drawn_icons.h"
+#include "project_assets.h"
 #include "render_utils.h"
 
 // Design S67 (Topics hub) and S96/S97 (one section's topics). Absolute 480x800 coordinates.
@@ -74,9 +76,17 @@ void DrawSettingsTopicsPage(uint8_t* framebuffer,
             y += 24;
         }
     } else {
-        if (!state.suggested.empty()) {
+        bool any_ai_row = false;
+        for (const SettingsTopicsSuggestedRow& row : state.suggested) {
+            any_ai_row = any_ai_row || !row.voice;
+        }
+        if (any_ai_row) {
             text(20, y, "SUGGESTED BY THE AI", design::TypographyRole::kText14Bold, kGreyText);
             y += 22;
+        } else if (!state.suggested.empty()) {
+            y += 8;
+        }
+        if (!state.suggested.empty()) {
             for (size_t i = 0; i < state.suggested.size(); ++i) {
                 const SettingsTopicsSuggestedRow& row = state.suggested[i];
                 const UiRect r = {kX, y, kWidth, 62};
@@ -88,7 +98,9 @@ void DrawSettingsTopicsPage(uint8_t* framebuffer,
                 DrawDashed(framebuffer, raw_width, raw_height, portrait_width, portrait_height, r,
                            kGreyText);
                 const uint8_t ink = selected ? kWhite : kBlack;
-                const EmbeddedImageAsset* sparkles = drawn_icons::Get(DrawnIconId::kSparkles);
+                const EmbeddedImageAsset* sparkles =
+                    row.voice ? project_assets::GetIcon(EmbeddedIconId::kMicOn)
+                              : drawn_icons::Get(DrawnIconId::kSparkles);
                 if (sparkles != nullptr) {
                     DrawScaledPortraitMonoAsset(framebuffer, raw_width, raw_height,
                                                 portrait_width, portrait_height,
@@ -105,7 +117,7 @@ void DrawSettingsTopicsPage(uint8_t* framebuffer,
             y -= 8;
         }
         // New topics are recorded right here: a centred hint above the footer, no button.
-        const std::string hint = "Hold the mic and say a name to add one.";
+        const std::string& hint = state.hint_text;
         const auto role = design::TypographyRole::kText18;
         if (y + 16 < kClipBottom - 40) {
             text((portrait_width - MeasureText(role, hint)) / 2, kClipBottom - 40, hint, role,

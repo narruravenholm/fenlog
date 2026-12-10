@@ -27,6 +27,9 @@ constexpr int64_t kPollIntervalMs = 250;
 // generously sized stack.
 constexpr uint32_t kRetryTaskStackWords = 8192;
 constexpr const char* kRetryTaskName = "transcribe_retry";
+// Breathing room between two queued transcriptions (rate limit, and lets the UI stay responsive).
+constexpr int kBetweenItemsMs = 2500;
+constexpr const char* kClipUnreadableError = "Couldn't read the saved recording";
 
 std::mutex s_mutex;
 Snapshot s_snapshot = {};
@@ -34,6 +37,19 @@ EventHandler s_event_handler = nullptr;
 void* s_event_context = nullptr;
 std::atomic<bool> s_batch_in_flight{false};
 std::atomic<bool> s_initialized{false};
+std::atomic<bool> s_include_failed{false};
+
+// A recording the queue should transcribe: flagged pending, or (include_failed) one whose last
+// attempt failed but whose audio is still there.
+bool NeedsTranscript(const recording_archive_service::RecordingEntry& entry, bool include_failed)
+{
+    if (entry.metadata.pending_transcription) {
+        return true;
+    }
+    return include_failed && !entry.metadata.has_transcript && entry.has_audio_file &&
+           !entry.metadata.archived &&
+           entry.metadata.last_transcription_error != kClipUnreadableError;
+}
 
 void NotifyLocked()
 {
@@ -71,8 +87,7 @@ bool RetryOne(const std::string& recording_id)
     if (!clip || clip->empty()) {
         ESP_LOGW(kTag, "Skipping retry for %s: clip load failed", recording_id.c_str());
         recording_archive_service::ClearPendingTranscription(recording_id);
-        recording_archive_service::SaveTranscriptionFailure(recording_id,
-                                                             "Couldn't read the saved recording");
+        recording_archive_service::SaveTranscriptionFailure(recording_id, kClipUnreadableError);
         return false;
     }
 
@@ -141,11 +156,16 @@ void RunTranscriptionRetryJob()
     int failed = 0;
     // Takes recorded while the batch runs are pending too: keep going until a pass finds none.
     std::vector<recording_archive_service::RecordingEntry> list = entries;
+    // Failed ones only in the first pass: a second failure waits for the next Sync / re-check.
+    bool include_failed = s_include_failed.load(std::memory_order_relaxed);
     for (int pass = 0; pass < 8 && status == ESP_OK; ++pass) {
         int pass_attempted = 0;
         for (const auto& entry : list) {
-            if (!entry.metadata.pending_transcription) {
+            if (!NeedsTranscript(entry, include_failed)) {
                 continue;
+            }
+            if (attempted > 0) {
+                vTaskDelay(pdMS_TO_TICKS(kBetweenItemsMs));  // one at a time, with a pause
             }
             pass_attempted++;
             attempted++;
@@ -159,6 +179,7 @@ void RunTranscriptionRetryJob()
             recording_archive_service::GetSnapshot().pending_transcription_count == 0) {
             break;
         }
+        include_failed = false;
         list = recording_archive_service::ListRecordings(&status);
     }
     if (status != ESP_OK) {
@@ -211,19 +232,37 @@ Snapshot GetSnapshot()
     return s_snapshot;
 }
 
-bool RetryPending()
+bool HasRetryableRecordings()
+{
+    if (recording_archive_service::GetSnapshot().pending_transcription_count > 0) {
+        return true;
+    }
+    esp_err_t status = ESP_OK;
+    for (const auto& entry : recording_archive_service::ListRecordings(&status)) {
+        if (NeedsTranscript(entry, true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool RetryPending(bool include_failed)
 {
     if (Init() != ESP_OK) {
         return false;
     }
-    if (recording_archive_service::GetSnapshot().pending_transcription_count == 0) {
+    // include_failed skips the cheap pre-check: the batch task itself scans the SD card (this
+    // may run on the small esp_timer stack), and finishes quietly when it finds nothing.
+    if (!include_failed &&
+        recording_archive_service::GetSnapshot().pending_transcription_count == 0) {
         return false;
     }
 
     bool expected = false;
     if (!s_batch_in_flight.compare_exchange_strong(expected, true)) {
-        return false;  // a batch is already running
+        return true;  // a batch is already running: it is being taken care of
     }
+    s_include_failed.store(include_failed, std::memory_order_relaxed);
 
     {
         std::lock_guard<std::mutex> lock(s_mutex);
