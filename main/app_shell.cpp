@@ -2576,6 +2576,7 @@ void Run()
     InitImuService();
     InitDeviceSleepRuntime();
     power_runtime::Init();
+    power_runtime::RecordBoot(ResetReasonName(reset_reason));
     InitTimezoneService();
     InitRecordingArchiveService();
     InitTopicService();

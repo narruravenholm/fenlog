@@ -5,6 +5,7 @@
 
 #include "driver/sdmmc_host.h"
 #include "esp_log.h"
+#include "hal/usb_serial_jtag_ll.h"
 #include "sdmmc_cmd.h"
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
@@ -97,6 +98,11 @@ void CleanupLocked()
             ESP_LOGW(kTag, "Uninstall TinyUSB driver failed: %s", esp_err_to_name(err));
         }
         s_driver_installed = false;
+        // TinyUSB's PHY setup muxed the internal USB PHY over to the OTG controller, and
+        // deleting that PHY does not mux it back. Without this the computer kept seeing the
+        // (dead) mass-storage device and the serial port (COM) only returned after a reboot.
+        usb_serial_jtag_ll_phy_enable_external(false);
+        ESP_LOGI(kTag, "USB PHY handed back to USB-Serial-JTAG");
     }
 
     if (s_card != nullptr) {

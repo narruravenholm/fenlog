@@ -78,6 +78,14 @@ via `git log`, not backfilled here.
 
 ### Fixed
 
+- Leaving USB (OTG) mode hands the USB port back to the serial console: the
+  computer no longer keeps showing the card as a drive, and the COM port
+  returns without a reboot.
+- Waking with PWR after 15+ minutes locked no longer restarts the device: the
+  PMIC interrupt pin stayed level-triggered after light sleep, so the held
+  PWR line fired its interrupt without end (interrupt watchdog). Each boot is
+  now logged to `fenlog/boot.csv` on the SD card with its reset reason and
+  the light-sleep step it was at.
 - Recording works from the lock screen and from sleep: holding the Record
   button records at once (saved as a Note); a tap still only wakes.
 - Home recounts Notes / Todos / Shopping after USB (OTG) mode ends, so files

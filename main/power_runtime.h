@@ -13,6 +13,10 @@ void Init();
 // least 15 % battery (or on USB power).
 bool SyncAllowed();
 
+// Appends one CSV line per boot to fenlog/boot.csv: epoch, reset reason, and the light-sleep
+// step the previous boot reached, so a reset while locked can be traced without a console.
+void RecordBoot(const char* reset_reason);
+
 }  // namespace power_runtime
 
 #endif  // POWER_RUNTIME_H_

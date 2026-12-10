@@ -42,6 +42,10 @@ bool ConsumeWakeOnlyPowerButtonEvent(const button_service::ButtonEventInfo& even
 // straight past the lock screen.
 void RequestUnlockOnWake();
 
+// The last light-sleep step the previous boot reached ("awake" when it was not sleeping or
+// waking; "none" after a power cut). Read once per boot, before the first sleep.
+const char* PreviousBootSleepStep();
+
 }  // namespace device_sleep_runtime
 
 #endif  // DEVICE_SLEEP_RUNTIME_H_

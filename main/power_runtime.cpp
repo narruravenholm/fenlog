@@ -5,6 +5,7 @@
 #include <string>
 #include <sys/stat.h>
 
+#include "device_sleep_runtime.h"
 #include "device_sleep_service.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -98,6 +99,26 @@ void Init()
             (void)esp_timer_start_periodic(s_log_timer, kBatteryLogPeriodUs);
         }
     }
+}
+
+void RecordBoot(const char* reset_reason)
+{
+    const char* sleep_step = device_sleep_runtime::PreviousBootSleepStep();
+    ESP_LOGI(kTag, "Boot record: reset=%s previous_sleep_step=%s", reset_reason, sleep_step);
+    if (!storage_service::IsMounted()) {
+        return;
+    }
+    const std::string folder = std::string(storage_service::MountPoint()) + "/fenlog";
+    (void)mkdir(folder.c_str(), 0775);
+    const std::string path = folder + "/boot.csv";
+    FILE* file = std::fopen(path.c_str(), "a");
+    if (file == nullptr) {
+        ESP_LOGW(kTag, "Opening %s failed", path.c_str());
+        return;
+    }
+    std::fprintf(file, "%lld,%s,%s\n", static_cast<long long>(std::time(nullptr)), reset_reason,
+                 sleep_step);
+    std::fclose(file);
 }
 
 bool SyncAllowed()

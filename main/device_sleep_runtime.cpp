@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <mutex>
 
@@ -12,6 +13,7 @@
 #include "esp_check.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_attr.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
 #include "chroninkle_task_config.h"
@@ -38,7 +40,9 @@ constexpr float kMotionStartMaxAxisDeltaMg = 25.0f;
 constexpr float kStillSumDeltaMg = 20.0f;
 constexpr float kStillMaxAxisDeltaMg = 8.0f;
 constexpr uint32_t kMotionTaskStackWords = 4096;
-constexpr uint32_t kAutoSleepTaskStackWords = 4096;
+// Bytes, despite the name. Light-sleep wake runs the display wake, the SD remount and the Wi-Fi
+// restart on this task; 8 KB leaves headroom (the exit log prints what is left).
+constexpr uint32_t kAutoSleepTaskStackWords = 8192;
 constexpr size_t kAutoSleepEventQueueDepth = 8;
 constexpr TickType_t kPowerButtonReleasePollDelay = pdMS_TO_TICKS(20);
 constexpr uint32_t kPowerButtonReleaseStableSamples = 10;
@@ -48,6 +52,23 @@ constexpr uint32_t kPowerButtonReleaseMaxSamples = 250;
 // gesture whose terminal event never arrives (a triple tap emits neither SINGLE_CLICK nor
 // DOUBLE_CLICK) cannot strand the suppression forever.
 constexpr int64_t kWakeGestureTimeoutUs = 2 * 1000 * 1000;
+
+// Breadcrumb that survives a panic/watchdog reset (not a power cut): the last light-sleep step
+// reached. Written to fenlog/boot.csv on the next boot, so a reset during wake can be located
+// without a serial console (USB is down across light sleep).
+constexpr uint32_t kBreadcrumbMagic = 0xF3E1B00Du;
+struct SleepBreadcrumb {
+    uint32_t magic;
+    char step[28];
+};
+RTC_NOINIT_ATTR SleepBreadcrumb s_breadcrumb;
+char s_previous_boot_step[28] = "";
+
+void MarkSleepStep(const char* step)
+{
+    s_breadcrumb.magic = kBreadcrumbMagic;
+    std::snprintf(s_breadcrumb.step, sizeof(s_breadcrumb.step), "%s", step);
+}
 
 enum class MotionState {
     kUnknown,
@@ -232,6 +253,15 @@ void DisarmLightSleepGpioWake()
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
     gpio_wakeup_disable(WAVESHARE_BUTTON_ACTION_PIN);
     gpio_wakeup_disable(WAVESHARE_PMIC_IRQ_PIN);
+    // gpio_wakeup_enable() switched the PMIC IRQ pin's interrupt to LOW_LEVEL, and
+    // gpio_wakeup_disable() only clears the wake bit. The AXP2101 driver's ISR is still
+    // attached, so a PWR press (which holds IRQ low until the IRQ task clears it over I2C)
+    // fired that ISR without end and tripped the interrupt watchdog. Restore its any-edge
+    // trigger.
+    const esp_err_t irq_err = gpio_set_intr_type(WAVESHARE_PMIC_IRQ_PIN, GPIO_INTR_ANYEDGE);
+    if (irq_err != ESP_OK) {
+        ESP_LOGW(kTag, "PMIC IRQ any-edge restore failed: %s", esp_err_to_name(irq_err));
+    }
 }
 
 esp_err_t WaitForPowerButtonReleased()
@@ -293,7 +323,9 @@ esp_err_t RestoreAfterLightSleep()
 {
     ESP_LOGI(kTag, "Light-sleep restore begin");
     LogLightSleepPins("before restore");
+    MarkSleepStep("wake: display");
     esp_err_t err = RecoverDisplayRespectingLock();
+    MarkSleepStep("wake: storage");
     // The SDMMC card loses its state across light sleep; remount it so the first
     // post-wake read doesn't hit a stale card (sdmmc 0x107 timeout).
     const esp_err_t storage_err = storage_service::RecoverAfterLightSleep();
@@ -303,8 +335,10 @@ esp_err_t RestoreAfterLightSleep()
     }
     if (wifi_service::IsBusy() || wifi_service::IsConnected() || wifi_service::HasSavedCredentials() ||
         wifi_service::IsAccessPointMode()) {
+        MarkSleepStep("wake: wifi");
         wifi_service::RecoverAfterLightSleep();
     }
+    MarkSleepStep("awake");
     LogLightSleepPins("after restore");
     ESP_LOGI(kTag, "Light-sleep restore done: display_err=%s",
              esp_err_to_name(err));
@@ -339,6 +373,7 @@ esp_err_t AbortLightSleepEntry(esp_err_t err, const char* reason)
 
 esp_err_t EnterLightSleep()
 {
+    MarkSleepStep("sleep: entering");
     ESP_LOGI(kTag, "Light-sleep entry begin");
     LogLightSleepPins("entry");
 
@@ -396,7 +431,9 @@ esp_err_t EnterLightSleep()
     // a single burst, racing the still-held wake press past the long-press threshold
     // and destroying single/double-click classification for the whole gesture.
     (void)button_service::Suspend();
+    MarkSleepStep("sleep: asleep");
     const esp_err_t sleep_err = esp_light_sleep_start();
+    MarkSleepStep("wake: returned");
 
     // Restore the FN pad and the button poller before anything slow (logging is ~10ms per
     // line at 115200 baud), so the wake press is still being held when polling resumes and
@@ -449,8 +486,9 @@ esp_err_t EnterLightSleep()
     }
 
     const esp_err_t restore_err = RestoreAfterLightSleep();
-    ESP_LOGI(kTag, "Light-sleep exit complete: sleep_err=%s restore_err=%s",
-             esp_err_to_name(sleep_err), esp_err_to_name(restore_err));
+    ESP_LOGI(kTag, "Light-sleep exit complete: sleep_err=%s restore_err=%s stack_free=%u B",
+             esp_err_to_name(sleep_err), esp_err_to_name(restore_err),
+             static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     return sleep_err == ESP_OK ? restore_err : sleep_err;
 }
 
@@ -812,6 +850,17 @@ bool ConsumeWakeOnlyPowerButtonEvent(const button_service::ButtonEventInfo& even
     ESP_LOGI(kTag, "Consumed wake-only POWER_OK event=%s",
              ButtonEventName(event.event));
     return true;
+}
+
+const char* PreviousBootSleepStep()
+{
+    if (s_previous_boot_step[0] == '\0') {
+        const bool valid = s_breadcrumb.magic == kBreadcrumbMagic;
+        std::snprintf(s_previous_boot_step, sizeof(s_previous_boot_step), "%s",
+                      valid ? s_breadcrumb.step : "none");
+        MarkSleepStep("awake");
+    }
+    return s_previous_boot_step;
 }
 
 void RequestUnlockOnWake()
