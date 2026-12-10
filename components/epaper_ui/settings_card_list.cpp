@@ -4,7 +4,6 @@
 
 #include "asset_manifest.h"
 #include "design_tokens.h"
-#include "drawn_icons.h"
 #include "project_assets.h"
 #include "render_utils.h"
 
@@ -18,19 +17,17 @@ constexpr uint8_t kGreyText = design::color::kTextSecondary;
 
 constexpr int kMargin = 16;
 constexpr int kCardWidth = 448;
-constexpr int kLabelHeight = 22;   // section label 14/18 + 4
-constexpr int kCardPadding = 4;    // focus fill inset inside the 2 px border
-constexpr int kSectionGap = 10;    // card bottom -> next section label
+constexpr int kLabelHeight = 22;  // section label 14/18 + 4
+constexpr int kCardPadding = 4;   // focus fill inset inside the 2 px border
+constexpr int kSubRowHeight = 70;
+constexpr int kButtonHeight = 52;
+constexpr int kNotePitch = 26;      // layout: next label = note top + 26 per line + 22
+constexpr int kNoteLinePitch = 23;  // drawn line spacing (17/600 at 1.35)
 constexpr auto kSectionRole = design::TypographyRole::kText14Bold;
 constexpr auto kLabelRole = design::TypographyRole::kText21Bold;
 constexpr auto kValueRole = design::TypographyRole::kText16;
-
-int SectionHeight(const SettingsCardSection& section)
-{
-    const int label = section.title.empty() ? 0 : kLabelHeight;
-    return label + (static_cast<int>(section.rows.size()) * kSettingsCardRowHeight) +
-           (2 * kCardPadding);
-}
+constexpr auto kNoteRole = design::TypographyRole::kText17;
+constexpr auto kButtonRole = design::TypographyRole::kLabelSmall;
 
 std::string Upper(std::string text)
 {
@@ -42,15 +39,231 @@ std::string Upper(std::string text)
     return text;
 }
 
+std::vector<std::string> NoteLines(const std::string& note)
+{
+    std::vector<std::string> lines;
+    if (note.empty()) {
+        return lines;
+    }
+    size_t start = 0;
+    while (true) {
+        const size_t end = note.find('\n', start);
+        lines.push_back(note.substr(start, end == std::string::npos ? std::string::npos
+                                                                    : end - start));
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    return lines;
+}
+
+int RowHeight(const SettingsCardRow& row)
+{
+    return row.sublabel.empty() ? kSettingsCardRowHeight : kSubRowHeight;
+}
+
+int BlockHeight(const SettingsCardSection& section)
+{
+    switch (section.kind) {
+        case SettingsCardSectionKind::kButton:
+            return kButtonHeight;
+        case SettingsCardSectionKind::kCustom:
+            return section.custom_height;
+        case SettingsCardSectionKind::kCard:
+        default: {
+            int h = 2 * kCardPadding;
+            for (const SettingsCardRow& row : section.rows) {
+                h += RowHeight(row);
+            }
+            return h;
+        }
+    }
+}
+
+int FocusCount(const SettingsCardSection& section)
+{
+    switch (section.kind) {
+        case SettingsCardSectionKind::kButton:
+            return 1;
+        case SettingsCardSectionKind::kCustom:
+            return section.custom_focus_count;
+        case SettingsCardSectionKind::kCard:
+        default:
+            return static_cast<int>(section.rows.size());
+    }
+}
+
+int NoteTop(const SettingsCardSection& section, const UiRect& block)
+{
+    return block.bottom() + (section.kind == SettingsCardSectionKind::kButton ? 24 : 8);
+}
+
+// Unscrolled geometry of every section.
+struct SectionGeometry {
+    int label_y = 0;
+    UiRect block = {};
+    int note_y = 0;
+    int bottom = 0;  // block or note bottom
+    int first_focus = 0;
+};
+
+std::vector<SectionGeometry> Measure(int origin_y, const SettingsCardListState& state)
+{
+    std::vector<SectionGeometry> out;
+    int y = origin_y;
+    int focus = 0;
+    for (size_t s = 0; s < state.sections.size(); ++s) {
+        const SettingsCardSection& section = state.sections[s];
+        if (s > 0) {
+            y += section.gap_before >= 0 ? section.gap_before : state.section_gap;
+        }
+        SectionGeometry g = {};
+        g.first_focus = focus;
+        g.label_y = y;
+        if (!section.title.empty()) {
+            y += kLabelHeight;
+        }
+        g.block = {kMargin, y, kCardWidth, BlockHeight(section)};
+        y = g.block.bottom();
+        const std::vector<std::string> lines = NoteLines(section.note);
+        if (!lines.empty()) {
+            g.note_y = NoteTop(section, g.block);
+            y = g.note_y + (static_cast<int>(lines.size()) * kNotePitch) + 2;
+        }
+        g.bottom = y;
+        focus += FocusCount(section);
+        out.push_back(g);
+    }
+    return out;
+}
+
+// Unscrolled rect of focus position `index` (row, button or custom block), plus its section.
+bool FocusRect(const SettingsCardListState& state, const std::vector<SectionGeometry>& geo,
+               int index, UiRect* rect, size_t* section_index)
+{
+    for (size_t s = 0; s < state.sections.size(); ++s) {
+        const SettingsCardSection& section = state.sections[s];
+        const int count = FocusCount(section);
+        if (index < geo[s].first_focus || index >= geo[s].first_focus + count) {
+            continue;
+        }
+        *section_index = s;
+        if (section.kind != SettingsCardSectionKind::kCard) {
+            *rect = geo[s].block;
+            return true;
+        }
+        int row_y = geo[s].block.y + kCardPadding;
+        for (int r = 0; r < index - geo[s].first_focus; ++r) {
+            row_y += RowHeight(section.rows[static_cast<size_t>(r)]);
+        }
+        *rect = {geo[s].block.x, row_y, geo[s].block.width,
+                 RowHeight(section.rows[static_cast<size_t>(index - geo[s].first_focus)])};
+        return true;
+    }
+    return false;
+}
+
+void DrawRow(uint8_t* fb, int rw, int rh, int pw, int ph, const UiRect& card, int row_y,
+             const SettingsCardRow& row, bool selected, bool compact)
+{
+    const int h = RowHeight(row);
+    const bool sub = !row.sublabel.empty();
+    if (selected) {
+        FillRoundedPortraitRect(fb, rw, rh, pw, ph,
+                                {card.x + kCardPadding, row_y, card.width - 8, h},
+                                design::layout::kCornerRadius, kBlack);
+    }
+    const uint8_t label_tone = selected ? kWhite : (row.disabled ? kGreyText : kBlack);
+    const uint8_t value_tone = selected ? kGrey : kGreyText;
+    const int label_y = row_y + (sub ? 10 : 14);
+    DrawTypographyText(fb, rw, rh, pw, ph, card.x + 20, label_y,
+                       FitLabelText(kLabelRole, row.label, sub ? 300 : 260), kLabelRole,
+                       label_tone);
+    if (row.strike) {
+        const int w = std::min(260, MeasureText(kLabelRole, row.label));
+        FillPortraitRect(fb, rw, rh, pw, ph, {card.x + 20, label_y + 13, w, 2}, label_tone);
+    }
+    if (sub) {
+        DrawTypographyText(fb, rw, rh, pw, ph, card.x + 20, row_y + 38,
+                           FitLabelText(kValueRole, row.sublabel, 330), kValueRole, value_tone);
+    }
+    int right = card.right() - 20;
+    if (row.accessory == SettingsCardAccessory::kToggle) {
+        const int w = compact ? 46 : 60;
+        right -= w;
+        DrawSettingsToggle(fb, rw, rh, pw, ph, right, row_y + 12, row.toggle_on, selected, compact,
+                           row.disabled && !selected);
+        right -= 14;
+    } else if (row.accessory == SettingsCardAccessory::kChevron) {
+        right -= 30;
+        const EmbeddedImageAsset* chevron = project_assets::GetIcon(EmbeddedIconId::kChevronRight);
+        DrawScaledPortraitMonoAsset(fb, rw, rh, pw, ph, {right, row_y + (h - 28) / 2, 28, 28},
+                                    chevron,
+                                    selected ? kWhite : (row.disabled ? kGreyText : kBlack));
+        right -= 10;
+    }
+    if (!row.value.empty()) {
+        const std::string value =
+            FitLabelText(kValueRole, row.value, std::max(0, right - (card.x + 164)));
+        const int w = MeasureText(kValueRole, value);
+        DrawTypographyText(fb, rw, rh, pw, ph, right - w, row_y + (sub ? 22 : 17), value,
+                           kValueRole, value_tone);
+    }
+}
+
 }  // namespace
 
 int SettingsCardListRowCount(const SettingsCardListState& state)
 {
     int count = 0;
     for (const SettingsCardSection& section : state.sections) {
-        count += static_cast<int>(section.rows.size());
+        count += FocusCount(section);
     }
     return count;
+}
+
+int SettingsCardListScroll(int origin_y, int clip_bottom, const SettingsCardListState& state)
+{
+    const std::vector<SectionGeometry> geo = Measure(origin_y, state);
+    if (geo.empty()) {
+        return 0;
+    }
+    const int content_bottom = geo.back().bottom;
+    const int max_scroll = std::max(0, content_bottom - clip_bottom);
+    UiRect rect = {};
+    size_t section = 0;
+    if (!FocusRect(state, geo, state.selected_index, &rect, &section)) {
+        return 0;
+    }
+    // Keep the whole section block visible where it fits, and its note with the last rows.
+    int bottom = rect.bottom() + 8;
+    const int last_focus =
+        geo[section].first_focus + FocusCount(state.sections[section]) - 1;
+    if (state.selected_index == last_focus) {
+        bottom = std::max(bottom, geo[section].bottom + 8);
+    }
+    int top = rect.y - 4;
+    if (state.selected_index == geo[section].first_focus) {
+        top = geo[section].label_y;
+    }
+    int scroll = std::max(0, bottom - clip_bottom);
+    scroll = std::min(scroll, std::max(0, top - origin_y));
+    return std::clamp(scroll, 0, max_scroll);
+}
+
+std::vector<SettingsCardBlockPlacement> SettingsCardListPlacements(
+    int origin_y, int clip_bottom, const SettingsCardListState& state)
+{
+    const int scroll = SettingsCardListScroll(origin_y, clip_bottom, state);
+    std::vector<SettingsCardBlockPlacement> out;
+    for (const SectionGeometry& g : Measure(origin_y, state)) {
+        SettingsCardBlockPlacement p = {};
+        p.block = {g.block.x, g.block.y - scroll, g.block.width, g.block.height};
+        p.first_focus = g.first_focus;
+        out.push_back(p);
+    }
+    return out;
 }
 
 void DrawSettingsToggle(uint8_t* framebuffer,
@@ -61,18 +274,49 @@ void DrawSettingsToggle(uint8_t* framebuffer,
                         int x,
                         int y,
                         bool on,
-                        bool inverted)
+                        bool inverted,
+                        bool compact,
+                        bool disabled)
 {
-    const UiRect pill = {x, y, 60, 30};
-    const uint8_t ink = inverted ? kWhite : kBlack;
+    const int w = compact ? 46 : 60;
+    const int h = compact ? 26 : 30;
+    const int knob = compact ? 18 : 22;
+    const UiRect pill = {x, y, w, h};
+    uint8_t ink = inverted ? kWhite : kBlack;
     const uint8_t paper = inverted ? kBlack : kWhite;
+    if (disabled) {
+        ink = kGrey;
+        on = false;
+    }
     FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                            pill, 15, on ? ink : paper);
+                            pill, h / 2, on ? ink : paper);
     DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                              pill, 15, 2, ink);
-    const UiRect knob = {on ? x + 34 : x + 4, y + 4, 22, 22};
+                              pill, h / 2, 2, ink);
+    const UiRect k = {on ? x + w - 4 - knob : x + 4, y + 4, knob, knob};
+    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height, k,
+                            knob / 2, on ? paper : ink);
+}
+
+void DrawSettingsScrollbar(uint8_t* framebuffer,
+                           int raw_width,
+                           int raw_height,
+                           int portrait_width,
+                           int portrait_height,
+                           const UiRect& track,
+                           int content_height,
+                           int scroll)
+{
+    if (content_height <= track.height || track.height <= 8) {
+        return;
+    }
     FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                            knob, 11, on ? paper : ink);
+                            track, 2, kGrey);
+    const int inner = track.height - 8;
+    const int thumb_h = std::max(24, (inner * track.height) / content_height);
+    const int thumb_y =
+        track.y + 4 + std::min(inner - thumb_h, (scroll * inner) / content_height);
+    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                            {track.x, thumb_y, track.width, thumb_h}, 2, kBlack);
 }
 
 int DrawSettingsCardList(uint8_t* framebuffer,
@@ -87,108 +331,91 @@ int DrawSettingsCardList(uint8_t* framebuffer,
     if (framebuffer == nullptr) {
         return origin_y;
     }
-
-    // Scroll by whole sections: skip leading sections until the selected row's section fits.
-    size_t first_section = 0;
+    const std::vector<SectionGeometry> geo = Measure(origin_y, state);
+    const int scroll = SettingsCardListScroll(origin_y, clip_bottom, state);
+    int last_bottom = origin_y;
     {
-        int flat = 0;
-        int selected_section = -1;
+        ScopedVerticalClip clip(origin_y, clip_bottom);
         for (size_t s = 0; s < state.sections.size(); ++s) {
-            const int rows = static_cast<int>(state.sections[s].rows.size());
-            if (state.selected_index >= flat && state.selected_index < flat + rows) {
-                selected_section = static_cast<int>(s);
+            const SettingsCardSection& section = state.sections[s];
+            const SectionGeometry& g = geo[s];
+            const UiRect block = {g.block.x, g.block.y - scroll, g.block.width, g.block.height};
+            last_bottom = g.bottom - scroll;
+            if (g.label_y - scroll >= clip_bottom || g.bottom - scroll < origin_y) {
+                continue;
             }
-            flat += rows;
-        }
-        if (selected_section >= 0) {
-            while (first_section < static_cast<size_t>(selected_section)) {
-                int bottom = origin_y;
-                for (size_t s = first_section; s <= static_cast<size_t>(selected_section); ++s) {
-                    bottom += SectionHeight(state.sections[s]) + kSectionGap;
-                }
-                if (bottom - kSectionGap <= clip_bottom) {
+            if (!section.title.empty()) {
+                DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
+                                   portrait_height, kMargin + 4, g.label_y - scroll,
+                                   Upper(section.title), kSectionRole, kGreyText);
+            }
+            const auto selected_at = [&](int offset) {
+                return state.selected_index == g.first_focus + offset;
+            };
+            switch (section.kind) {
+                case SettingsCardSectionKind::kButton: {
+                    const bool selected = selected_at(0) && !section.disabled;
+                    FillRoundedPortraitRect(
+                        framebuffer, raw_width, raw_height, portrait_width, portrait_height, block,
+                        design::layout::kCornerRadius,
+                        selected ? kBlack : (section.disabled ? kWhite : kGrey));
+                    DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
+                                              portrait_height, block,
+                                              design::layout::kCornerRadius, 2,
+                                              section.disabled ? kGrey : kBlack);
+                    const int w = MeasureText(kButtonRole, section.button_label);
+                    DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
+                                       portrait_height, block.x + (block.width - w) / 2,
+                                       block.y + 12, section.button_label, kButtonRole,
+                                       selected ? kWhite : (section.disabled ? kGrey : kBlack));
                     break;
                 }
-                ++first_section;
+                case SettingsCardSectionKind::kCustom:
+                    if (section.custom_border) {
+                        DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height,
+                                                  portrait_width, portrait_height, block,
+                                                  design::layout::kCornerRadius, 2, kBlack);
+                    }
+                    break;
+                case SettingsCardSectionKind::kCard:
+                default: {
+                    DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
+                                              portrait_height, block,
+                                              design::layout::kCornerRadius, 2, kBlack);
+                    int row_y = block.y + kCardPadding;
+                    const int rows = static_cast<int>(section.rows.size());
+                    for (int r = 0; r < rows; ++r) {
+                        const SettingsCardRow& row = section.rows[static_cast<size_t>(r)];
+                        const int h = RowHeight(row);
+                        if (r + 1 < rows && !selected_at(r) && !selected_at(r + 1)) {
+                            FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
+                                             portrait_height,
+                                             {block.x + 16, row_y + h, block.width - 32, 1},
+                                             kGrey);
+                        }
+                        DrawRow(framebuffer, raw_width, raw_height, portrait_width,
+                                portrait_height, block, row_y, row, selected_at(r),
+                                state.compact_toggles);
+                        row_y += h;
+                    }
+                    break;
+                }
+            }
+            if (g.note_y > 0) {
+                int y = g.note_y - scroll + 2;
+                for (const std::string& line : NoteLines(section.note)) {
+                    DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
+                                       portrait_height, kMargin, y, line, kNoteRole, kGreyText);
+                    y += kNoteLinePitch;
+                }
             }
         }
     }
-
-    int flat = 0;
-    for (size_t s = 0; s < first_section; ++s) {
-        flat += static_cast<int>(state.sections[s].rows.size());
+    if (state.scrollbar && !geo.empty()) {
+        const UiRect track = {470, origin_y, 4, clip_bottom - origin_y};
+        DrawSettingsScrollbar(framebuffer, raw_width, raw_height, portrait_width,
+                              portrait_height, track, geo.back().bottom - origin_y, scroll);
     }
-
-    int y = origin_y;
-    int last_bottom = origin_y;
-    for (size_t s = first_section; s < state.sections.size(); ++s) {
-        const SettingsCardSection& section = state.sections[s];
-        if (y + SectionHeight(section) > clip_bottom) {
-            break;
-        }
-        if (!section.title.empty()) {
-            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
-                               portrait_height, kMargin + 4, y, Upper(section.title), kSectionRole,
-                               kGreyText);
-            y += kLabelHeight;
-        }
-        const int rows = static_cast<int>(section.rows.size());
-        const UiRect card = {kMargin, y, kCardWidth,
-                             (rows * kSettingsCardRowHeight) + (2 * kCardPadding)};
-        DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
-                                  portrait_height, card, design::layout::kCornerRadius, 2, kBlack);
-
-        for (int r = 0; r < rows; ++r) {
-            const SettingsCardRow& row = section.rows[static_cast<size_t>(r)];
-            const int row_y = card.y + kCardPadding + (r * kSettingsCardRowHeight);
-            const bool selected = flat + r == state.selected_index;
-            const bool next_selected = flat + r + 1 == state.selected_index;
-            if (selected) {
-                FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
-                                        portrait_height,
-                                        {card.x + kCardPadding, row_y, card.width - 8,
-                                         kSettingsCardRowHeight},
-                                        design::layout::kCornerRadius, kBlack);
-            } else if (r + 1 < rows && !next_selected) {
-                FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
-                                 portrait_height,
-                                 {card.x + 16, row_y + kSettingsCardRowHeight, card.width - 32, 1},
-                                 kGrey);
-            }
-            const uint8_t label_tone = selected ? kWhite : (row.disabled ? kGreyText : kBlack);
-            const uint8_t value_tone = selected ? kWhite : kGreyText;
-            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
-                               portrait_height, card.x + 20, row_y + 14,
-                               FitLabelText(kLabelRole, row.label, 220), kLabelRole, label_tone);
-            int right = card.right() - 20;
-            if (row.accessory == SettingsCardAccessory::kToggle) {
-                right -= 60;
-                DrawSettingsToggle(framebuffer, raw_width, raw_height, portrait_width,
-                                   portrait_height, right, row_y + 12, row.toggle_on, selected);
-                right -= 14;
-            } else if (row.accessory == SettingsCardAccessory::kChevron) {
-                right -= 28;
-                const EmbeddedImageAsset* chevron =
-                    project_assets::GetIcon(EmbeddedIconId::kChevronRight);
-                DrawScaledPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width,
-                                            portrait_height, {right, row_y + 13, 28, 28}, chevron,
-                                            selected ? kWhite : kBlack);
-                right -= 10;
-            }
-            if (!row.value.empty()) {
-                const std::string value =
-                    FitLabelText(kValueRole, row.value, std::max(0, right - (card.x + 200)));
-                const int w = MeasureText(kValueRole, value);
-                DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
-                                   portrait_height, right - w, row_y + 17, value, kValueRole,
-                                   value_tone);
-            }
-        }
-        flat += rows;
-        last_bottom = card.bottom();
-        y = card.bottom() + kSectionGap;
-    }
-    (void)drawn_icons::Get;
     return last_bottom;
 }
 

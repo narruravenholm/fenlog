@@ -25,12 +25,6 @@ int PageWidth(int portrait_width)
     return std::max(0, portrait_width - (2 * kMargin));
 }
 
-int FooterTop(int portrait_height)
-{
-    return portrait_height - design::global_footer::kBottomPadding -
-           design::global_footer::kButtonSize;
-}
-
 struct Layout {
     UiRect heading = {};
     UiRect due_card = {};

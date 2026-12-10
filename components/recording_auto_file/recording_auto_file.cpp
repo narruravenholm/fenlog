@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <vector>
 
 #include "esp_log.h"
 #include "feature_flags.h"
 #include "gemini_service.h"
+#include "topic_service.h"
 
 namespace recording_auto_file {
 namespace {
@@ -59,6 +61,99 @@ RecordingTag ClassifyWithGemini(const std::string& transcript, const RecordingTa
     return answer.find("todo") != std::string::npos ? RecordingTag::kTask : RecordingTag::kNote;
 }
 
+topic_service::Section SectionFor(RecordingTag tag)
+{
+    switch (tag) {
+        case RecordingTag::kTask:
+            return topic_service::Section::kTodos;
+        case RecordingTag::kShopping:
+            return topic_service::Section::kShopping;
+        default:
+            return topic_service::Section::kNotes;
+    }
+}
+
+std::string Trim(const std::string& text)
+{
+    size_t a = 0;
+    size_t b = text.size();
+    while (a < b && (std::isspace(static_cast<unsigned char>(text[a])) || text[a] == '"' ||
+                     text[a] == '*' || text[a] == '.')) {
+        ++a;
+    }
+    while (b > a && (std::isspace(static_cast<unsigned char>(text[b - 1])) || text[b - 1] == '"' ||
+                     text[b - 1] == '*' || text[b - 1] == '.')) {
+        --b;
+    }
+    return text.substr(a, b - a);
+}
+
+// "The AI adds one tag from your list" (design S20i/S95i/S67): picks a topic of the recording's
+// section, or -- with Suggest new tags on -- proposes a new one (stored as suggested).
+void AssignTopic(const std::string& recording_id, const std::string& transcript, RecordingTag tag)
+{
+    // Settings > Features > Auto topics + tags off: entries stay unsorted.
+    if (!feature_flags::Get().auto_topics) {
+        return;
+    }
+    const topic_service::Section section = SectionFor(tag);
+    std::vector<topic_service::Topic> topics;
+    for (const topic_service::Topic& topic : topic_service::GetSnapshot().topics) {
+        if (topic.section == section && topic.pending_delete_since == 0) {
+            topics.push_back(topic);
+        }
+    }
+    const bool may_suggest = feature_flags::Get().suggest_tags;
+    if (topics.empty() && !may_suggest) {
+        return;
+    }
+    const char* kind = section == topic_service::Section::kShopping ? "shopping category"
+                       : section == topic_service::Section::kTodos  ? "to-do topic"
+                                                                    : "note tag";
+    std::string list;
+    for (const topic_service::Topic& topic : topics) {
+        list += (list.empty() ? "" : ", ") + topic.name;
+    }
+    std::string prompt = std::string("Pick the ") + kind + " that fits this voice note best from " +
+                         "this list: " + (list.empty() ? "(empty)" : list) +
+                         ".\nAnswer with exactly the name from the list. ";
+    prompt += may_suggest ? "If none fits, answer NEW: followed by a new " + std::string(kind) +
+                                " of one or two words in the language of the note."
+                          : "If none fits, answer NONE.";
+    prompt += "\n\nVoice note:\n" + transcript;
+    const gemini_service::TextResult result = gemini_service::GenerateText(prompt);
+    if (!result.success) {
+        return;
+    }
+    const std::string answer = Trim(result.text.substr(0, result.text.find('\n')));
+    const std::string lower = Lower(answer);
+    std::string topic_id;
+    for (const topic_service::Topic& topic : topics) {
+        if (Lower(topic.name) == lower) {
+            topic_id = topic.id;
+            break;
+        }
+    }
+    if (topic_id.empty() && may_suggest && lower.rfind("new:", 0) == 0) {
+        const std::string name = Trim(answer.substr(4));
+        if (!name.empty() && name.size() <= 24) {
+            // An earlier suggestion with the same name is reused.
+            for (const topic_service::Topic& topic : topic_service::GetSnapshot().topics) {
+                if (topic.section == section && Lower(topic.name) == Lower(name)) {
+                    topic_id = topic.id;
+                }
+            }
+            if (topic_id.empty()) {
+                topic_id = topic_service::CreateSuggested(name, section);
+            }
+        }
+    }
+    if (!topic_id.empty()) {
+        (void)recording_archive_service::SetRecordingTopics(recording_id, {topic_id});
+        ESP_LOGI(kTag, "Tagged %s with topic %s", recording_id.c_str(), topic_id.c_str());
+    }
+}
+
 }  // namespace
 
 RecordingTag ClassifyByKeywords(const std::string& transcript)
@@ -91,10 +186,18 @@ void FileAsync(const std::string& recording_id,
                Mode mode,
                RecordingTag hint)
 {
-    if (recording_id.empty() || transcript.empty() || mode == Mode::kFixed) {
+    if (recording_id.empty() || transcript.empty()) {
         return;
     }
     gemini_service::RunOnWorker([recording_id, transcript, mode, hint]() {
+        const bool online = gemini_service::GetSnapshot().runtime.ready;
+        if (mode == Mode::kFixed) {
+            // Picked in the "Save to" popup: only the tag / category is left to the AI.
+            if (online) {
+                AssignTopic(recording_id, transcript, hint);
+            }
+            return;
+        }
         bool gemini_ok = false;
         RecordingTag tag = mode == Mode::kHint ? hint : RecordingTag::kNote;
         if (gemini_service::GetSnapshot().runtime.ready) {
@@ -116,6 +219,9 @@ void FileAsync(const std::string& recording_id,
         // Already saved as `hint` (kHint) or as a Note (kAuto): only a change needs a write.
         if (tag != (mode == Mode::kHint ? hint : RecordingTag::kNote)) {
             (void)recording_archive_service::UpdateRecordingTag(recording_id, tag);
+        }
+        if (gemini_ok) {
+            AssignTopic(recording_id, transcript, tag);
         }
     });
 }

@@ -8,6 +8,7 @@
 #include "epaper_ui/scroll_container.h"
 #include "epaper_ui/status_bar.h"
 #include "generated_epaper_icons.h"
+#include "drawn_icons.h"
 #include "render_utils.h"
 
 namespace epaper_ui {
@@ -27,21 +28,6 @@ constexpr std::array<StickyNoteControl, kStickyNoteControlCount> kControlSelecti
     StickyNoteControl::kNext,
 };
 
-int FooterButtonSize(const StickyNoteStyle& style)
-{
-    return ClampPositive(style.footer_button.size);
-}
-
-int FooterHeight(const StickyNoteStyle& style)
-{
-    return std::max(ClampPositive(style.footer_icon_slot_size), FooterButtonSize(style));
-}
-
-int HeaderHeight(const StickyNoteStyle& style)
-{
-    return std::max({ClampPositive(style.header.height), ClampPositive(style.header.icon_slot_size),
-                     LineHeight(style.header.role)});
-}
 
 struct Layout {
     UiRect panel = {};
@@ -50,37 +36,39 @@ struct Layout {
     std::array<UiRect, kStickyNoteControlCount> controls = {};  // close, prev, next
 };
 
+// Design S26 "Follow up" (absolute 480x800 coordinates): card 24,120 432x600 with a 3 px border
+// and a 12 px black shadow; text box 40,240 400x370; four 86x72 tiles at y 632.
+constexpr int kCardX = 24;
+constexpr int kCardY = 120;
+constexpr int kCardW = 432;
+constexpr int kCardH = 600;
+constexpr int kBoxX = 40;
+constexpr int kBoxY = 240;
+constexpr int kBoxW = 400;
+constexpr int kBoxH = 370;
+constexpr int kTileY = 632;
+constexpr int kTileW = 86;
+constexpr int kTileH = 72;
+constexpr std::array<int, kStickyNoteControlCount> kTileX = {40, 136, 258, 354};
+constexpr int kBodyLine = 32;
+constexpr int kBodyTextX = 60;
+constexpr int kBodyTextW = 350;
+constexpr int kBodyTop = 258;
+constexpr int kBodyLines = 10;
+
 Layout ComputeLayout(int portrait_width, int portrait_height, const StickyNoteStyle& style)
 {
+    (void)portrait_width;
+    (void)portrait_height;
+    (void)style;
     Layout layout = {};
-
-    const int margin = ClampPositive(style.screen_margin);
-    const int top = StatusBarHeight() + margin;
-    layout.panel = {margin, top, std::max(0, portrait_width - (2 * margin)),
-                    std::max(0, portrait_height - top - margin)};
-
-    const int pad = ClampPositive(style.padding);
-    const UiRect inner = {layout.panel.x + pad, layout.panel.y + pad,
-                          std::max(0, layout.panel.width - (2 * pad)),
-                          std::max(0, layout.panel.height - (2 * pad))};
-
-    const int footer_height = FooterHeight(style);
-    layout.footer_y = inner.bottom() - footer_height;
-
-    // Content is everything above the footer row, minus the footer gap.
-    const int content_bottom = layout.footer_y - ClampPositive(style.footer_gap);
-    layout.content = {inner.x, inner.y, inner.width, std::max(0, content_bottom - inner.y)};
-
-    // Footer: Close in the bottom-left corner; Prev + Next grouped in the bottom-right.
-    const int button = FooterButtonSize(style);
-    const int gap = ClampPositive(style.footer_button_gap);
-    const int button_y = layout.footer_y + CenterOffset(footer_height, button);
-    layout.controls[0] = {inner.x, button_y, button, button};                 // Close
-    layout.controls[1] = {inner.x + button + gap, button_y, button, button};  // Delete
-    const int right_group_width = (2 * button) + gap;
-    const int right_group_x = inner.right() - right_group_width;
-    layout.controls[2] = {right_group_x, button_y, button, button};                 // Prev
-    layout.controls[3] = {right_group_x + button + gap, button_y, button, button};  // Next
+    layout.panel = {kCardX, kCardY, kCardW, kCardH};
+    layout.content = {kBoxX, kBoxY, kBoxW, kBoxH};
+    layout.footer_y = kTileY;
+    for (int i = 0; i < kStickyNoteControlCount; ++i) {
+        layout.controls[static_cast<size_t>(i)] = {kTileX[static_cast<size_t>(i)], kTileY, kTileW,
+                                                   kTileH};
+    }
     return layout;
 }
 
@@ -96,37 +84,8 @@ std::string CounterText(const StickyNoteState& state)
 // shows even when there is no date).
 UiRect BodyRegion(const Layout& layout, const StickyNoteStyle& style)
 {
-    int top = layout.content.y + LineHeight(style.date_role) + ClampPositive(style.date_header_gap);
-    top += HeaderHeight(style) + ClampPositive(style.header_body_gap);
-    return {layout.content.x, top, layout.content.width,
-            std::max(0, layout.content.bottom() - top)};
-}
-
-// Borderless scroll container that blends into the sticky surface (only text, scrollbar and focus
-// ring show), left-aligned with the header (no content padding).
-ScrollContainerStyle BodyScrollStyle(const UiRect& body, const StickyNoteStyle& style)
-{
-    ScrollContainerStyle sc = {};
-    sc.width = body.width;
-    sc.panel_height = body.height;
-    sc.text_role = style.body_role;
-    sc.text_color = style.body_color;
-    sc.panel_border_thickness = 0;
-    sc.content_padding = 0;
-    sc.panel_background_color = style.background_color;
-    sc.focus_gap_color = style.background_color;
-    sc.scrollbar_track_color = style.background_color;
-    return sc;
-}
-
-ScrollContainerState BodyScrollState(const StickyNoteState& state)
-{
-    ScrollContainerState sc = {};
-    sc.content_text = state.body_text;
-    sc.focused = state.scroll_focused;
-    sc.active = state.scroll_active;
-    sc.scroll_position_percent = state.scroll_position_percent;
-    return sc;
+    (void)style;
+    return layout.content;
 }
 
 }  // namespace
@@ -196,102 +155,121 @@ void DrawStickyNote(uint8_t* framebuffer,
     if (!state.visible || framebuffer == nullptr) {
         return;
     }
+    (void)style;
+    constexpr uint8_t kBlack = design::color::kBlack;
+    constexpr uint8_t kWhite = design::color::kWhite;
+    constexpr uint8_t kGrey = design::color::kSurfaceRaised;
+    constexpr uint8_t kGreyText = design::color::kTextSecondary;
+    const auto fill = [&](const UiRect& r, uint8_t tone) {
+        FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height, r, tone);
+    };
+    const auto text = [&](int x, int y, const std::string& value, design::TypographyRole role,
+                          uint8_t tone) {
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height, x, y,
+                           value, role, tone);
+    };
+    const auto right = [&](int right_x, int y, const std::string& value,
+                           design::TypographyRole role, uint8_t tone) {
+        text(right_x - MeasureText(role, value), y, value, role, tone);
+    };
+    const auto icon = [&](int x, int y, int size, const EmbeddedImageAsset* asset, uint8_t tone) {
+        if (asset != nullptr) {
+            DrawScaledPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width,
+                                        portrait_height, {x, y, size, size}, asset, tone);
+        }
+    };
 
-    const Layout layout = ComputeLayout(portrait_width, portrait_height, style);
-    const UiRect panel = layout.panel;
-    if (panel.IsEmpty()) {
-        return;
+    // The page behind is dimmed with a light diagonal hatch; the title stays.
+    const int top = StatusBarHeight();
+    fill({0, top, portrait_width, portrait_height - top}, kWhite);
+    for (int y = top; y < portrait_height; ++y) {
+        for (int x = 0; x < portrait_width; ++x) {
+            if (((x + y) & 15) == 0 && (x & 1) == 0) {
+                DrawPortraitPixel(framebuffer, raw_width, raw_height, portrait_width,
+                                  portrait_height, x, y, true);
+            }
+        }
     }
-    const int radius = ClampPositive(style.corner_radius);
+    const std::string title = "Follow up";
+    fill({16, 62, MeasureText(design::TypographyRole::kHeadingH1, title), 40}, kWhite);
+    text(16, 60, title, design::TypographyRole::kHeadingH1, kBlack);
 
-    // Drop shadow (modal style), then the vibe-card-styled panel.
-    const int shadow_offset = ClampPositive(style.shadow_offset);
-    if (shadow_offset > 0) {
-        const UiRect shadow = {panel.x + shadow_offset, panel.y + shadow_offset, panel.width,
-                               panel.height};
-        FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                                shadow, radius, style.shadow_color);
-    }
-    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                            panel, radius, style.background_color);
-    if (style.border_thickness > 0) {
-        DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
-                                  portrait_height, panel, radius,
-                                  ClampPositive(style.border_thickness), style.border_color);
-    }
+    // Card with a hard 12 px shadow.
+    fill({kCardX + 12, kCardY + 12, kCardW, kCardH}, kBlack);
+    fill({kCardX, kCardY, kCardW, kCardH}, kWhite);
+    DrawPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                       {kCardX, kCardY, kCardW, kCardH}, 3, kBlack);
 
-    const UiRect content = layout.content;
-    int cursor_y = content.y;
-
-    // Top row: recorded date on the left, "N/M follow ups" counter on the right (vertically
-    // centered to the date line). The counter shows even when there is no date.
-    const int date_line = LineHeight(style.date_role);
+    // Date + counter, then a 2 px rule.
     if (!state.date_text.empty()) {
-        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                           content.x, cursor_y, state.date_text, style.date_role, style.date_color);
+        text(46, 138, state.date_text, design::TypographyRole::kLabelMediumBlack, kBlack);
     }
-    {
-        const std::string counter = CounterText(state);
-        const int counter_x = content.right() - MeasureText(style.counter_role, counter);
-        const int counter_y = cursor_y + CenterOffset(date_line, LineHeight(style.counter_role));
-        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                           counter_x, counter_y, counter, style.counter_role, style.counter_color);
-    }
-    cursor_y += date_line + ClampPositive(style.date_header_gap);
+    right(434, 140, CounterText(state), design::TypographyRole::kLabelSmallBold, kGreyText);
+    fill({46, 178, 388, 2}, kBlack);
 
-    ListItemHeaderStyle header_style = style.header;
-    header_style.width = content.width;
-    if (state.sticky_count > 0) {
-        DrawListItemHeader(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                           content.x, cursor_y, state.header, header_style);
-    }
+    const auto tile = [&](int index, const EmbeddedImageAsset* asset) {
+        const UiRect r = {kTileX[static_cast<size_t>(index)], kTileY, kTileW, kTileH};
+        const bool selected = state.selected_control == kControlSelections[static_cast<size_t>(index)];
+        FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                                r, 4, selected ? kBlack : kGrey);
+        DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
+                                  portrait_height, r, 4, 2, kBlack);
+        icon(r.x + 25, r.y + 18, 36, asset, selected ? kWhite : kBlack);
+    };
+    const EmbeddedImageAsset* home = &epaper_icons::kHome;
 
-    // Empty (design "Follow up - empty"): "All caught up" card, only Close is shown.
     if (state.sticky_count <= 0) {
-        const UiRect body = BodyRegion(layout, style);
-        const int icon_x = body.x + CenterOffset(body.width, 36);
-        const int icon_y = body.y + 60;
-        DrawPortraitMonoAsset(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                              icon_x, icon_y, &epaper_icons::kStar, design::color::kBlack);
-        const char* title = "All caught up";
-        const char* sub = "No follow-ups pinned";
-        constexpr auto kTitleRole = design::TypographyRole::kLabelLargeBlack;
-        constexpr auto kSubRole = design::TypographyRole::kLabelSmall;
-        const int title_y = icon_y + 56;
-        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                           body.x + CenterOffset(body.width, MeasureText(kTitleRole, title)),
-                           title_y, title, kTitleRole, design::color::kBlack);
-        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                           body.x + CenterOffset(body.width, MeasureText(kSubRole, sub)),
-                           title_y + LineHeight(kTitleRole) + 8, sub, kSubRole,
-                           design::color::kGrayDark);
-        const ButtonIconState close_state = {
-            .asset = kControlIcons[0],
-            .selected = state.selected_control == StickyNoteControl::kClose,
-        };
-        DrawButtonIcon(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                       layout.controls[0].x, layout.controls[0].y, close_state,
-                       style.footer_button);
+        // Design S29: sparkles, "All caught up", and only the Home tile.
+        icon(218, 330, 44, drawn_icons::Get(DrawnIconId::kSparkles), kBlack);
+        const std::string t1 = "All caught up";
+        const std::string t2 = "No follow-ups pinned";
+        text(kCardX + (kCardW - MeasureText(design::TypographyRole::kLabelMediumBlack, t1)) / 2,
+             386, t1, design::TypographyRole::kLabelMediumBlack, kBlack);
+        text(kCardX + (kCardW - MeasureText(design::TypographyRole::kLabelSmall, t2)) / 2, 430,
+             t2, design::TypographyRole::kLabelSmall, kGreyText);
+        tile(0, home);
         return;
     }
 
-    // Transcript in a (borderless) scroll container -- scrolls when it overflows.
-    const UiRect body = BodyRegion(layout, style);
-    if (!body.IsEmpty()) {
-        DrawScrollContainer(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                            body.x, body.y, BodyScrollState(state), BodyScrollStyle(body, style));
+    // Header row: transcript + pin icons, tag, time and duration on the right.
+    icon(46, 192, 36, state.header.icon_asset, kBlack);
+    icon(86, 192, 36, state.header.tag_icon_asset, kBlack);
+    text(130, 195, state.header.tag_text, design::TypographyRole::kLabelMediumBlack, kBlack);
+    std::string when = state.header.time_text;
+    if (!state.header.minute_seconds_text.empty()) {
+        when += (when.empty() ? "" : " \xC2\xB7 ") + state.header.minute_seconds_text;
+    }
+    right(434, 197, when, design::TypographyRole::kLabelSmallBold, kGreyText);
+
+    // Text box: 2 px border, 4 px when focused; scrollbar when it overflows.
+    const bool focused = state.scroll_focused || state.scroll_active;
+    DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                              {kBoxX, kBoxY, kBoxW, kBoxH}, 4, focused ? 4 : 2, kBlack);
+    const std::vector<std::string> lines =
+        WrapTextToWidth(design::TypographyRole::kLabelSmall, state.body_text, kBodyTextW);
+    const int total = static_cast<int>(lines.size());
+    const int max_first = std::max(0, total - kBodyLines);
+    const int first = max_first * std::clamp(state.scroll_position_percent, 0, 100) / 100;
+    const int glyph_offset = (kBodyLine - LineHeight(design::TypographyRole::kLabelSmall)) / 2;
+    for (int i = first; i < std::min(total, first + kBodyLines); ++i) {
+        text(kBodyTextX, kBodyTop + (i - first) * kBodyLine + glyph_offset,
+             lines[static_cast<size_t>(i)], design::TypographyRole::kLabelSmall, kBlack);
+    }
+    if (max_first > 0) {
+        constexpr int kTrackY = 254;
+        constexpr int kTrackH = 342;
+        const int thumb_h = std::max(24, kTrackH * kBodyLines / total);
+        const int thumb_y = kTrackY + (kTrackH - thumb_h) * first / max_first;
+        FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                                {422, kTrackY, 4, kTrackH}, 2, kGrey);
+        FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                                {421, thumb_y, 6, thumb_h}, 3, kBlack);
     }
 
-    // Footer controls: Close + Delete (bottom-left), Prev + Next (bottom-right).
-    for (int index = 0; index < kStickyNoteControlCount; ++index) {
-        const UiRect& bounds = layout.controls[index];
-        const ButtonIconState button_state = {
-            .asset = kControlIcons[index],
-            .selected = state.selected_control == kControlSelections[index],
-        };
-        DrawButtonIcon(framebuffer, raw_width, raw_height, portrait_width, portrait_height, bounds.x,
-                       bounds.y, button_state, style.footer_button);
-    }
+    tile(0, home);
+    tile(1, &epaper_icons::kDelete);
+    tile(2, &epaper_icons::kChevronLeft);
+    tile(3, &epaper_icons::kChevronRight);
 }
 
 }  // namespace epaper_ui

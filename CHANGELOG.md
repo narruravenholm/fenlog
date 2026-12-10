@@ -21,6 +21,16 @@ via `git log`, not backfilled here.
   (the AI moves it only when it clearly belongs elsewhere); on Home a
   "Save to" popup asks; elsewhere the AI decides.
 - Archive settings moved from the Settings list into Features.
+- Network page rebuilt to the design: Wi-Fi, "Switch automatically",
+  saved network, "+ Add network" (scan + picker, password on the phone),
+  Access point, Server. "No server" opens a page with the Gemini-key-only
+  features, the key (Change key) and a QR to set up a server.
+- Sync page shows what a server would sync, greyed out without a server.
+- About shows a Changelog page; the update card is hidden (no server).
+- Lock screen date without the year; bigger checkboxes.
+- Onboarding, popups (long notes scroll in a text box, edit topics, info
+  popups), confirm cards (shutdown, format) and fonts (arrows, dashes,
+  bullets, checks) matched to the design.
 
 ### Fixed
 

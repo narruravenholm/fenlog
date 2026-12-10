@@ -14,8 +14,15 @@ struct Flags {
     bool shopping = true;
     bool follow_up = true;
     bool books = true;
+    // AI files every recording under a topic / tag / category of its section (design S69 "Auto
+    // topics + tags"). Off: entries stay unsorted.
+    bool auto_topics = true;
     // AI may propose new tags (shown as "suggested" in the tag lists).
     bool suggest_tags = true;
+    // Settings > Time > 24-hour clock (status bar, lock screen, todo times). Off = 12h AM/PM.
+    bool clock_24h = false;
+    // Settings > Network > Switch automatically: reconnect to the saved network on its own.
+    bool wifi_auto_switch = true;
     // UI sounds (clicks, lock, popups). Off by default (Battery board: no lock sound).
     bool sounds = false;
 

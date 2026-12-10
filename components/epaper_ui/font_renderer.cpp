@@ -8,7 +8,7 @@ int MeasureText(design::TypographyRole role, std::string_view text)
     using font_renderer_detail::ScaleMetric;
 
     const font_renderer_detail::FontSelection selection = FontForRole(role);
-    std::string normalized = font_renderer_detail::NormalizeText(text);
+    std::string normalized = font_renderer_detail::NormalizeText(text, selection.font->last_char);
     for (char& ch : normalized) {
         if (ch == font_renderer_detail::kMiddleDot) {
             ch = '.';

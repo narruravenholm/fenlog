@@ -15,6 +15,8 @@ enum class ActivateIntent : uint8_t {
     kShowSettings,
     // Opens the Rename/Delete action modal for the focused topic row.
     kOpenTopicActions,
+    // Hub row: opens that section's topic list.
+    kOpenSection,
     kNewTopic,
 };
 
@@ -30,6 +32,7 @@ struct ActivateCallbacks {
     std::function<void()> show_home;
     std::function<void()> show_settings;
     std::function<void()> open_topic_actions;
+    std::function<void()> open_section;
     std::function<void()> new_topic;
 };
 

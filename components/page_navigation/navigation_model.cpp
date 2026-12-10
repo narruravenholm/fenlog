@@ -94,46 +94,17 @@ NavigationModel BuildSettingsPageNavigationModel()
     return model;
 }
 
-NavigationModel BuildWifiPageNavigationModel()
+NavigationModel BuildWifiPageNavigationModel(int row_count)
 {
     NavigationModel model = {};
     model.scope = NavigationScope::kWifi;
 
-    // WiFi is reached from the Settings hub's "Network" heading now, not its own footer icon --
-    // the WiFi-enable/Access-Point toggles moved here from the old flat Settings page, and a Back
-    // button (below) returns to the hub.
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPageWifiToggle,
-            0);
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPageEnableApToggle,
-            1);
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPageNetworkList,
-            2);
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPagePasswordInput,
-            3);
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPagePasswordVisibilityButton,
-            4);
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPageScanButton,
-            5);
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPageConnectButton,
-            6);
-    AddItem(model,
-            NavigationItemSection::kWifiPageControls,
-            NavigationItemRole::kWifiPageBackButton,
-            7);
+    // Design S61 / S61c: every card row (and custom block position) is a focus position; no Back
+    // button (the back gesture leaves the page).
+    for (int index = 0; index < row_count; ++index) {
+        AddItem(model, NavigationItemSection::kWifiPageControls, NavigationItemRole::kWifiPageRow,
+                index);
+    }
     AddFooterItems(model, /*is_home_screen=*/false);
     return model;
 }
@@ -143,21 +114,19 @@ NavigationModel BuildTimePageNavigationModel()
     NavigationModel model = {};
     model.scope = NavigationScope::kTime;
 
-    AddItem(model, NavigationItemSection::kTimePageControls,
-            NavigationItemRole::kTimePageTimezone, 0);
-    AddItem(model, NavigationItemSection::kTimePageControls, NavigationItemRole::kTimePageHour, 1);
-    AddItem(model, NavigationItemSection::kTimePageControls,
-            NavigationItemRole::kTimePageMinute, 2);
-    AddItem(model, NavigationItemSection::kTimePageControls,
-            NavigationItemRole::kTimePageMeridiem, 3);
-    AddItem(model, NavigationItemSection::kTimePageControls, NavigationItemRole::kTimePageMonth, 4);
-    AddItem(model, NavigationItemSection::kTimePageControls, NavigationItemRole::kTimePageDay, 5);
-    AddItem(model, NavigationItemSection::kTimePageControls, NavigationItemRole::kTimePageYear, 6);
-    AddItem(model, NavigationItemSection::kTimePageControls, NavigationItemRole::kTimePageSave, 7);
-    // Reached from the Settings hub's "Time" heading now, not its own footer icon -- Back
-    // returns to the hub.
-    AddItem(model, NavigationItemSection::kTimePageControls,
-            NavigationItemRole::kTimePageBackButton, 8);
+    // Design S63 order: 24-hour clock, Time zone, Set from internet, Last set, then the manual
+    // boxes hh mm dd mm yyyy and Save. No Back button: the back gesture returns to Settings.
+    const NavigationItemRole roles[] = {
+        NavigationItemRole::kTimePageClock24, NavigationItemRole::kTimePageTimezone,
+        NavigationItemRole::kTimePageInternet, NavigationItemRole::kTimePageLastSet,
+        NavigationItemRole::kTimePageHour,    NavigationItemRole::kTimePageMinute,
+        NavigationItemRole::kTimePageDay,     NavigationItemRole::kTimePageMonth,
+        NavigationItemRole::kTimePageYear,    NavigationItemRole::kTimePageSave,
+    };
+    int index = 0;
+    for (const NavigationItemRole role : roles) {
+        AddItem(model, NavigationItemSection::kTimePageControls, role, index++);
+    }
     AddFooterItems(model, /*is_home_screen=*/false);
     return model;
 }
@@ -183,20 +152,23 @@ NavigationModel BuildSettingsAboutPageNavigationModel()
     model.scope = NavigationScope::kSettingsAbout;
 
     AddItem(model, NavigationItemSection::kSettingsAboutPageControls,
-            NavigationItemRole::kSettingsAboutBackButton, 0);
+            NavigationItemRole::kSettingsAboutChangelogButton, 0);
+    AddItem(model, NavigationItemSection::kSettingsAboutPageControls,
+            NavigationItemRole::kSettingsAboutBackButton, 1);
     AddFooterItems(model, /*is_home_screen=*/false);
     return model;
 }
 
-NavigationModel BuildSettingsTodosPageNavigationModel()
+NavigationModel BuildSettingsTodosPageNavigationModel(int row_count)
 {
     NavigationModel model = {};
     model.scope = NavigationScope::kSettingsTodos;
 
-    AddItem(model, NavigationItemSection::kSettingsTodosPageControls,
-            NavigationItemRole::kSettingsTodosArchiveAfterInput, 0);
-    AddItem(model, NavigationItemSection::kSettingsTodosPageControls,
-            NavigationItemRole::kSettingsTodosBackButton, 1);
+    // Design S69: every card row is a focus position; no Back button (back gesture leaves).
+    for (int index = 0; index < row_count; ++index) {
+        AddItem(model, NavigationItemSection::kSettingsTodosPageControls,
+                NavigationItemRole::kSettingsTodosRow, index);
+    }
     AddFooterItems(model, /*is_home_screen=*/false);
     return model;
 }
@@ -213,8 +185,7 @@ NavigationModel BuildSettingsTopicsPageNavigationModel(int topic_count)
     }
     AddItem(model, NavigationItemSection::kSettingsTopicsPageControls,
             NavigationItemRole::kSettingsTopicsNewTopicButton, 0);
-    AddItem(model, NavigationItemSection::kSettingsTopicsPageControls,
-            NavigationItemRole::kSettingsTopicsBackButton, 0);
+    // No Back button (design S67/S96/S97): the back gesture leaves the page.
     AddFooterItems(model, /*is_home_screen=*/false);
     return model;
 }

@@ -1,8 +1,6 @@
 #ifndef WIFI_PAGE_INTERACTIONS_H_
 #define WIFI_PAGE_INTERACTIONS_H_
 
-#include <string>
-
 #include <cstdint>
 #include <functional>
 
@@ -17,16 +15,7 @@ enum class ActivateIntent : uint8_t {
     kShowSettings,
     kShowTime,
     kForceRefresh,
-    kToggleWifi,
-    kToggleAccessPoint,
-    kOpenPasswordKeyboard,
-    kStartNetworkScan,
-    kToggleSelectedNetworkConnection,
-};
-
-enum class SecondaryActivateIntent : uint8_t {
-    kNone = 0,
-    kExitNetworkList,
+    kActivateRow,
 };
 
 struct ActivateResult {
@@ -34,16 +23,7 @@ struct ActivateResult {
     bool handled = false;
     bool play_activate_cue = false;
     bool apply_page_state = false;
-    bool disconnect_current_network = false;
-    std::string connect_ssid = {};
-    std::string connect_password = {};
-};
-
-struct SecondaryActivateResult {
-    SecondaryActivateIntent intent = SecondaryActivateIntent::kNone;
-    bool handled = false;
-    bool play_activate_cue = false;
-    bool apply_page_state = false;
+    NetworkRow row = NetworkRow::kNone;
 };
 
 using FocusMoveResult = page_actions::FocusMoveOutcome;
@@ -53,31 +33,12 @@ struct ActivateCallbacks {
     std::function<void()> show_settings;
     std::function<void()> show_time;
     std::function<void()> force_refresh;
-    std::function<void()> toggle_wifi;
-    std::function<void()> toggle_access_point;
-    std::function<void()> open_password_keyboard;
-    std::function<void()> start_network_scan;
-    std::function<void(bool disconnect_current_network,
-                       const std::string& ssid,
-                       const std::string& password)> toggle_selected_network_connection;
-};
-
-struct SecondaryActivateCallbacks {
-    std::function<void()> play_activate_cue;
-    std::function<void()> apply_page_state;
+    std::function<void(NetworkRow)> activate_row;
 };
 
 ActivateResult HandlePrimaryActivate(WifiPageCoordinator& coordinator);
-void ApplyPrimaryActivateResult(const ActivateResult& result,
-                                const ActivateCallbacks& callbacks);
-FocusMoveResult HandleMoveFocus(WifiPageCoordinator& coordinator,
-                                int delta,
-                                bool page_jump,
-                                int page_size);
-ActivateResult HandleNetworkRowActivate(WifiPageCoordinator& coordinator, int row_index);
-SecondaryActivateResult HandleSecondaryActivate(WifiPageCoordinator& coordinator);
-void ApplySecondaryActivateResult(const SecondaryActivateResult& result,
-                                  const SecondaryActivateCallbacks& callbacks);
+void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCallbacks& callbacks);
+FocusMoveResult HandleMoveFocus(WifiPageCoordinator& coordinator, int delta);
 
 }  // namespace wifi_page_interactions
 

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <mutex>
 
+#include "feature_flags.h"
 #include "overlay_runtime.h"
 #include "page_navigation/navigation_model.h"
 #include "page_navigation/page_focus_projection.h"
@@ -25,6 +26,11 @@ constexpr ArchiveAfterOption kArchiveAfterOptions[] = {
     {"1 day", 1},   {"3 days", 3},   {"7 days", 7}, {"14 days", 14}, {"30 days", 30},
     {"60 days", 60}, {"90 days", 90}, {"Never", 0},
 };
+constexpr ArchiveAfterOption kArchiveKeepOptions[] = {
+    {"7 days", 7}, {"14 days", 14}, {"30 days", 30}, {"90 days", 90}, {"Forever", 0},
+};
+enum class PendingModal : uint8_t { kNone, kAfter, kKeep };
+PendingModal s_pending_modal = PendingModal::kNone;
 
 std::mutex s_mutex;
 SettingsTodosPageCoordinator s_coordinator = {};
@@ -93,7 +99,11 @@ bool FooterProjectionChangedForFocusIndexes(int old_focus_index, int new_focus_i
 
 epaper_ui::SettingsTodosPageState BuildStateLocked()
 {
-    return s_coordinator.BuildState(recording_archive_service::GetArchiveAfterDays());
+    FeaturesValues values = {};
+    values.flags = feature_flags::Get();
+    values.archive_after_days = recording_archive_service::GetArchiveAfterDays();
+    values.archive_keep_days = recording_archive_service::GetArchiveKeepDays();
+    return s_coordinator.BuildState(values);
 }
 
 }  // namespace
@@ -196,7 +206,7 @@ esp_err_t ShowArchiveAfterModal()
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         state.visible = true;
-        state.title_text = "Archive todos after";
+        state.title_text = "Done todos";
         const int current_days = recording_archive_service::GetArchiveAfterDays();
         state.selected_index = 0;
         for (size_t index = 0; index < std::size(kArchiveAfterOptions); ++index) {
@@ -206,22 +216,107 @@ esp_err_t ShowArchiveAfterModal()
             }
         }
         s_archive_after_modal_active = true;
+        s_pending_modal = PendingModal::kAfter;
     }
     return overlay_runtime::ShowSelectModal(state);
+}
+
+esp_err_t ShowArchiveKeepModal()
+{
+    epaper_ui::SelectModalState state = {};
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        state.visible = true;
+        state.title_text = "Archived todos kept";
+        const int current_days = recording_archive_service::GetArchiveKeepDays();
+        for (size_t index = 0; index < std::size(kArchiveKeepOptions); ++index) {
+            state.items.push_back({.label_text = kArchiveKeepOptions[index].label});
+            if (kArchiveKeepOptions[index].days == current_days) {
+                state.selected_index = static_cast<int>(index);
+            }
+        }
+        s_archive_after_modal_active = true;
+        s_pending_modal = PendingModal::kKeep;
+    }
+    return overlay_runtime::ShowSelectModal(state);
+}
+
+void ActivateRow(FeaturesRow row)
+{
+    feature_flags::Flags flags = feature_flags::Get();
+    switch (row) {
+        case FeaturesRow::kTodos:
+            flags.todos = !flags.todos;
+            break;
+        case FeaturesRow::kReminders:
+            if (!flags.todos) {
+                return;
+            }
+            flags.todo_alarms = !flags.todo_alarms;
+            break;
+        case FeaturesRow::kShopping:
+            flags.shopping = !flags.shopping;
+            break;
+        case FeaturesRow::kFollowUp:
+            flags.follow_up = !flags.follow_up;
+            break;
+        case FeaturesRow::kBooks:
+            flags.books = !flags.books;
+            break;
+        case FeaturesRow::kAutoTopics:
+            flags.auto_topics = !flags.auto_topics;
+            break;
+        case FeaturesRow::kSuggestTags:
+            if (!flags.auto_topics) {
+                return;
+            }
+            flags.suggest_tags = !flags.suggest_tags;
+            break;
+        case FeaturesRow::kArticles: {
+            // Articles need a Fenlog server; this firmware has none.
+            epaper_ui::ToastState toast = {};
+            toast.visible = true;
+            toast.body_text = "Articles need a server";
+            (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+            return;
+        }
+        case FeaturesRow::kArchiveAfter:
+            (void)ShowArchiveAfterModal();
+            return;
+        case FeaturesRow::kArchiveKeep:
+            (void)ShowArchiveKeepModal();
+            return;
+        case FeaturesRow::kNotes:
+        case FeaturesRow::kCount:
+        default:
+            return;
+    }
+    (void)feature_flags::Set(flags);
+    (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
 }
 
 bool HandleSelectModalSubmit(int selected_index)
 {
     bool was_active = false;
+    PendingModal pending = PendingModal::kNone;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         was_active = s_archive_after_modal_active;
         s_archive_after_modal_active = false;
+        pending = s_pending_modal;
+        s_pending_modal = PendingModal::kNone;
     }
     if (!was_active) {
         return false;
     }
-    if (selected_index >= 0 && selected_index < static_cast<int>(std::size(kArchiveAfterOptions))) {
+    if (pending == PendingModal::kKeep) {
+        if (selected_index >= 0 &&
+            selected_index < static_cast<int>(std::size(kArchiveKeepOptions))) {
+            (void)recording_archive_service::SetArchiveKeepDays(
+                kArchiveKeepOptions[selected_index].days);
+        }
+    } else if (selected_index >= 0 &&
+               selected_index < static_cast<int>(std::size(kArchiveAfterOptions))) {
         (void)recording_archive_service::SetArchiveAfterDays(
             kArchiveAfterOptions[selected_index].days);
     }
@@ -233,6 +328,7 @@ void ClearPendingSelectModal()
 {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_archive_after_modal_active = false;
+    s_pending_modal = PendingModal::kNone;
 }
 
 }  // namespace settings_todos_page_runtime

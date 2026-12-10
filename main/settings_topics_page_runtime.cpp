@@ -44,12 +44,24 @@ std::string s_item_actions_topic_id;
 std::string s_item_actions_topic_name;
 std::vector<ItemAction> s_item_actions;
 std::string s_pending_delete_topic_id;
+std::map<std::string, int> s_entry_counts;
 KeyboardMode s_keyboard_mode = KeyboardMode::kNone;
 std::string s_rename_topic_id;
+// Where the page was opened: the hub (from Settings) or one section (from a list's tag button),
+// and the screen the back gesture returns to.
+int s_entry_section = SettingsTopicsPageCoordinator::kHub;
+display_service::ScreenId s_return_screen = display_service::ScreenId::kSettings;
+bool s_return_pending = false;
 
 int CurrentTopicCount()
 {
-    return static_cast<int>(topic_service::GetSnapshot().topics.size());
+    return s_coordinator.RowCount(topic_service::GetSnapshot());
+}
+
+topic_service::Section CurrentSectionLocked()
+{
+    const int section = s_coordinator.section();
+    return section < 0 ? topic_service::Section::kNotes : static_cast<topic_service::Section>(section);
 }
 
 footer_runtime::FooterFocusItem FooterItemForSelectedIndex(int selected_index)
@@ -124,7 +136,7 @@ void KeyboardStateChanged(const epaper_ui::KeyboardState& keyboard_state,
     if (intent == epaper_ui::KeyboardIntent::kSubmit) {
         const std::string& text = keyboard_state.input.value_text;
         if (s_keyboard_mode == KeyboardMode::kNewTopic) {
-            (void)topic_service::Create(text);
+            (void)topic_service::Create(text, CurrentSectionLocked());
         } else if (s_keyboard_mode == KeyboardMode::kRenameTopic) {
             (void)topic_service::Rename(s_rename_topic_id, text);
         }
@@ -239,11 +251,65 @@ page_actions::FocusUpdateOutcome FocusFooterItem(footer_runtime::FooterFocusItem
     return result;
 }
 
+void SetEntry(int section, display_service::ScreenId return_screen)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_entry_section = section;
+    s_return_screen = return_screen;
+    s_return_pending = false;
+}
+
+void OpenFocusedSection()
+{
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        const int section = s_coordinator.FocusedTopicIndex();
+        if (section < 0 || section >= topic_service::kSectionCount) {
+            return;
+        }
+        s_coordinator.SetSection(section);
+        s_coordinator.Show(CurrentTopicCount());
+    }
+    (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+}
+
+bool HandleBack()
+{
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        const int section = s_coordinator.section();
+        if (section != SettingsTopicsPageCoordinator::kHub &&
+            s_entry_section == SettingsTopicsPageCoordinator::kHub) {
+            // Section page opened from the hub: back to the hub, on the row it came from.
+            s_coordinator.SetSection(SettingsTopicsPageCoordinator::kHub);
+            s_coordinator.Show(CurrentTopicCount());
+            (void)s_coordinator.SetFocusIndex(section);
+        } else {
+            s_return_pending = true;
+            return true;
+        }
+    }
+    (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+    return true;
+}
+
+bool ConsumePendingReturn(display_service::ScreenId* screen)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (!s_return_pending) {
+        return false;
+    }
+    s_return_pending = false;
+    *screen = s_return_screen;
+    return true;
+}
+
 void ResetFocus()
 {
     footer_runtime::ProjectionState projection = {};
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        s_coordinator.SetSection(s_entry_section);
         s_coordinator.Show(CurrentTopicCount());
         projection = BuildFooterProjectionStateLocked();
     }
@@ -263,6 +329,7 @@ esp_err_t SyncFromTopicService(bool request_refresh_if_active)
     }
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        s_entry_counts = counts;
         s_coordinator.SetEntryCounts(std::move(counts));
         s_coordinator.Sync(CurrentTopicCount());
     }
@@ -280,11 +347,13 @@ bool ShowItemActionsModal()
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         const int index = s_coordinator.FocusedTopicIndex();
-        const topic_service::Snapshot snapshot = topic_service::GetSnapshot();
-        if (index < 0 || index >= static_cast<int>(snapshot.topics.size())) {
+        const std::vector<topic_service::Topic> topics =
+            s_coordinator.SectionTopics(topic_service::GetSnapshot());
+        if (s_coordinator.section() < 0 || index < 0 ||
+            index >= static_cast<int>(topics.size())) {
             return false;
         }
-        const topic_service::Topic& topic = snapshot.topics[static_cast<size_t>(index)];
+        const topic_service::Topic& topic = topics[static_cast<size_t>(index)];
         s_item_actions_topic_id = topic.id;
         s_item_actions_topic_name = topic.name;
         s_item_actions.clear();
@@ -293,25 +362,38 @@ bool ShowItemActionsModal()
             modal.items.push_back({label});
             s_item_actions.push_back(action);
         };
-        // Design "topic suggested" / "topic pending delete" popups; safe choice first.
+        // Design S97b "topic suggested" / S97c "topic pending delete" popups.
+        modal.bottom_y = 500;
         if (topic.suggested) {
-            modal.meta_text = "Suggested by the AI";
-            modal.body_text = "Keep = the AI uses it from now on.";
+            const std::map<std::string, int>::const_iterator it = s_entry_counts.find(topic.id);
+            const int count = it != s_entry_counts.end() ? it->second : 0;
+            const int section = s_coordinator.section();
+            const char* unit = section == static_cast<int>(topic_service::Section::kShopping)
+                                   ? "item"
+                               : section == static_cast<int>(topic_service::Section::kTodos)
+                                   ? "todo"
+                                   : "note";
+            modal.meta_text = "Suggested by the AI \xC2\xB7 " + std::to_string(count) + " " +
+                              unit + (count == 1 ? "" : "s");
+            modal.footnote_text = "Keep = AI uses it from now on.";
             add("Keep", ItemAction::kKeep);
             add("Remove", ItemAction::kRemove);
+            modal.selected_index = 0;
         } else if (topic.pending_delete_since > 0) {
             modal.meta_text = "Pending delete";
-            modal.body_text = "Deleted a day after you chose it; its entries lose this tag.";
+            modal.footnote_text = "Deleted 1 day after you chose it.\nIts items move to the "
+                                  "closest topic\nor unsorted.";
             add("Keep using", ItemAction::kKeepUsing);
             add("Delete now", ItemAction::kDelete);
+            modal.selected_index = 0;
         } else {
             modal.meta_text = "Used by the AI";
-            modal.body_text = "Pending delete: the AI stops using it now, it is gone in a day.";
+            modal.footnote_text = "AI stops using it now.\nDeleted after 1 day, its items\n"
+                                  "move to the closest topic or unsorted.";
             add("Keep using", ItemAction::kClose);
-            add("Rename", ItemAction::kRename);
             add("Pending delete", ItemAction::kPendingDelete);
+            modal.selected_index = 1;
         }
-        modal.selected_index = 0;
         s_item_actions_pending = true;
     }
     const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
@@ -383,7 +465,12 @@ void HandleNewTopicActivated()
 {
     // "+ Add by voice": the next recording becomes a tag (transcribed and shortened to a name)
     // instead of a note.
-    recording_session_service::ArmTopicCapture();
+    topic_service::Section section = topic_service::Section::kNotes;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        section = CurrentSectionLocked();
+    }
+    recording_session_service::ArmTopicCapture(section);
     epaper_ui::ToastState toast = {};
     toast.visible = true;
     toast.body_text = "Hold the mic and say the tag";

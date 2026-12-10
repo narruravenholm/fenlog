@@ -33,7 +33,23 @@ struct SelectModalState {
     // open, instead of the normal single-select submit-and-close. Existing single-select callers
     // leave this false and see no behavior change.
     bool multi_select = false;
+    // Grey note under the actions (design S97b/S97c topic popups); newlines break lines.
+    std::string footnote_text = {};
+    // When > 0 the panel's bottom edge sits here instead of the default top position.
+    int bottom_y = 0;
+    // Info popups: when > 0 the panel's top edge (default 96; Shopping S95i uses 120).
+    int top_y = 0;
+    // Long body (design S22c): more than two lines go into a scrolling text box above the
+    // actions. While body_focused, Up/Down scroll it by a line (body_scroll) instead of moving
+    // the selection, and no action row is highlighted.
+    bool body_focused = false;
+    int body_scroll = 0;
 };
+
+// True when the body is shown in the scrolling box (action popup, more than two lines).
+bool SelectModalHasLongBody(const SelectModalState& state);
+// Highest body_scroll (lines) for a long body; 0 otherwise.
+int SelectModalBodyMaxScroll(const SelectModalState& state);
 
 UiRect SelectModalPanelBounds(int portrait_width,
                               int portrait_height,

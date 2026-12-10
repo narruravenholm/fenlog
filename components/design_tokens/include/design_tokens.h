@@ -32,6 +32,8 @@ enum class TypographyRole : uint8_t {
     kText14Bold,
     kText16,
     kText16Bold,
+    // Grey notes and hints under cards (design 17/600).
+    kText17,
     kText18,
     kText18Bold,
     kText21,
@@ -95,6 +97,7 @@ namespace typography {
 
 inline constexpr int k14 = 14;
 inline constexpr int k16 = 16;
+inline constexpr int k17 = 17;
 inline constexpr int k18 = 18;
 inline constexpr int k21 = 21;
 inline constexpr int k22 = 22;
@@ -170,6 +173,8 @@ constexpr TypographySpec TypographySpecForRole(TypographyRole role)
             return {typography::k16, font_weight::kSemibold, 1, 20};
         case TypographyRole::kText16Bold:
             return {typography::k16, font_weight::kBold, 1, 20};
+        case TypographyRole::kText17:
+            return {typography::k17, font_weight::kSemibold, 1, 22};
         case TypographyRole::kText18:
             return {typography::k18, font_weight::kSemibold, 1, 24};
         case TypographyRole::kText18Bold:
@@ -272,8 +277,9 @@ inline constexpr int kDividerSectionGap = spacing::k16;
 inline constexpr int kHeadingRowGap = spacing::k12;
 // Gap between each todo row, and between the last row and the "+N more" line.
 inline constexpr int kRowGap = spacing::k12;
-inline constexpr int kCheckboxSize = icon::k32;
-inline constexpr int kCheckboxTextGap = spacing::k12;
+// Design S70: 36 px boxes, text at x 60, 48 px row pitch.
+inline constexpr int kCheckboxSize = 36;
+inline constexpr int kCheckboxTextGap = spacing::k8;
 // Extra leading between a single todo's own wrapped lines.
 inline constexpr int kWrapLineGap = spacing::k4;
 // Design: 8 one-line rows (48 px pitch) fit above the lock icon.
@@ -650,7 +656,7 @@ inline constexpr int kItemCount = 5;
 
 namespace modal {
 
-inline constexpr int kScreenInset = spacing::k16;
+inline constexpr int kScreenInset = 40;  // design S65/S71: 400 wide at x 40
 inline constexpr int kHorizontalPadding = spacing::k14;
 inline constexpr int kTopPadding = spacing::k14;
 inline constexpr int kBottomPadding = spacing::k14;

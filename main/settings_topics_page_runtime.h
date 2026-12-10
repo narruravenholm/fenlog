@@ -21,6 +21,12 @@ settings_topics_page_interactions::ActivateResult ActivateFocusedItem();
 footer_runtime::ProjectionState BuildFooterProjectionState();
 page_actions::FocusUpdateOutcome FocusFooterItem(footer_runtime::FooterFocusItem item);
 void ResetFocus();
+// Where the page opens (kHub = -1 or a topic_service::Section) and where back returns to.
+void SetEntry(int section, display_service::ScreenId return_screen);
+void OpenFocusedSection();
+// Back gesture: section -> hub when opened from the hub, else requests the return screen.
+bool HandleBack();
+bool ConsumePendingReturn(display_service::ScreenId* screen);
 // Re-syncs the topic list from topic_service (after a create/rename/delete, or from the
 // topic_service event handler) and repaints if this page is the one currently on screen.
 esp_err_t SyncFromTopicService(bool request_refresh_if_active);

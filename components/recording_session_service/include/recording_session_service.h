@@ -10,6 +10,7 @@
 #include "esp_err.h"
 #include "recording_archive_service.h"
 #include "recording_service.h"
+#include "topic_service.h"
 #include "transcription_service.h"
 
 namespace recording_session_service {
@@ -122,7 +123,7 @@ bool HandlePowerLongPressStart(const Context& context);
 bool HandlePowerPressUp(const Context& context);
 bool SubmitTagSelection(int selected_index);
 // "+ Add by voice" on the tag list: the next take (started within a minute) becomes a topic.
-void ArmTopicCapture();
+void ArmTopicCapture(topic_service::Section section = topic_service::Section::kNotes);
 void DisarmTopicCapture();
 // True once after ArmTopicCapture (cleared by the call). Index of the Topic tag option, for
 // SubmitTagSelection.

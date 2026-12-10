@@ -231,31 +231,30 @@ epaper_ui::OnboardingPageState OnboardingPageCoordinator::BuildState() const
         // Three states (server info site): global server, own local server, or none.
         state.aside.visible = true;
         state.aside.qr = server_site_qr_;
-        std::string detail;
         switch (server_info_.mode) {
             case ServerMode::kGlobal:
                 state.aside.title = "Connected: Fenlog server";
-                detail = "Global · server ID from setup.";
+                state.aside.subtitle = "Global \xC2\xB7 server ID from setup";
                 break;
             case ServerMode::kLocal:
                 state.aside.title = "Connected: your server";
-                detail = server_info_.address.empty() ? std::string("Local server.")
-                                                      : server_info_.address + ".";
+                state.aside.subtitle =
+                    server_info_.address.empty() ? std::string("Local server") : server_info_.address;
                 break;
             case ServerMode::kNone:
             default:
                 state.aside.title = "No server";
-                detail = server_info_.gemini_key
-                             ? "Gemini only: transcripts and summaries, no auto-sorting."
-                             : "Add one in setup (fenlog.local).";
+                state.aside.subtitle = server_info_.gemini_key ? "Gemini key only, works without one"
+                                                               : "Add one in setup (fenlog.local)";
                 break;
         }
-        state.aside.detail = detail + " Scan to see what it does, how safe it is, or run your own.";
+        state.aside.detail = "Scan to see what it does, how safe it is, or run your own.";
     } else if (active_index_ == kNotesSlide) {
         state.aside.visible = true;
         state.aside.icon = project_assets::GetIcon(EmbeddedIconId::kAiConnect);
         state.aside.title = "With a server or Gemini key,";
-        state.aside.detail = "the AI files every recording into Notes, Todos or Shopping.";
+        state.aside.detail = "every recording is filed automatically,";
+        state.aside.detail_note = "into Notes, Todos or Shopping.";
     }
     return state;
 }

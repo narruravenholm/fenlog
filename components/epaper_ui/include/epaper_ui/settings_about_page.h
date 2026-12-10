@@ -3,40 +3,39 @@
 
 #include <cstdint>
 #include <string>
-#include <string_view>
+#include <vector>
 
-#include "epaper_ui/button.h"
 #include "epaper_ui/global_footer.h"
 #include "epaper_ui/status_bar.h"
 
 namespace epaper_ui {
 
-enum class SettingsAboutPageItemId : uint8_t {
-    kNone = 0,
-    kBack,
+// One release in the bundled changelog (design S68d).
+struct ChangelogEntry {
+    std::string heading = {};             // "1.4.0  ·  Dec 2026"
+    std::vector<std::string> lines = {};  // "• ..." lines as shown
+
+    bool operator==(const ChangelogEntry& other) const = default;
 };
 
+// Settings > About (design S68, software update card hidden: no server) and its Changelog
+// sub page (S68d).
 struct SettingsAboutPageState {
     int navigation_focus_index = -1;
-    std::string_view title_text = "About";
-    // e.g. "Version 0.7.0" -- built at BuildState() time from esp_app_get_description().
-    std::string version_text;
-    std::string_view acknowledgment_text =
-        "Fenlog builds on Chroninkle by mach1na and Followup by ALXV Labs. Thank you to both "
-        "for the work this project builds on. Licensed under the GNU GPLv3.";
-    ButtonState back = {};
+    std::string version_text = {};
+    bool changelog_selected = false;
+    bool back_selected = false;
+    bool changelog_open = false;
+    std::vector<ChangelogEntry> changelog = {};
+    int changelog_scroll = 0;  // px
+
+    bool operator==(const SettingsAboutPageState& other) const = default;
 };
 
-UiRect SettingsAboutPageItemBounds(int portrait_width,
-                                   int portrait_height,
-                                   const SettingsAboutPageState& state,
-                                   SettingsAboutPageItemId item);
-bool HitTestSettingsAboutPageItem(int portrait_width,
-                                  int portrait_height,
-                                  const SettingsAboutPageState& state,
-                                  int x,
-                                  int y,
-                                  SettingsAboutPageItemId* item);
+// Height of the changelog content (for scroll clamping) and of its viewport.
+int ChangelogContentHeight(const std::vector<ChangelogEntry>& entries);
+inline constexpr int kChangelogViewportHeight = 640;
+
 void DrawSettingsAboutPage(uint8_t* framebuffer,
                            int raw_width,
                            int raw_height,

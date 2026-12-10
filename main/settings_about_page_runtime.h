@@ -17,6 +17,10 @@ esp_err_t UpdateDisplayStateAndRequestRefresh(
     const display_service::RefreshRequest& refresh_request);
 page_actions::FocusMoveOutcome MoveFocus(int delta);
 settings_about_page_interactions::ActivateResult ActivateFocusedItem();
+// Opens the Changelog sub page (design S68d).
+void OpenChangelog();
+// Back gesture: closes the changelog. False when it was not open.
+bool HandleBack();
 
 footer_runtime::ProjectionState BuildFooterProjectionState();
 page_actions::FocusUpdateOutcome FocusFooterItem(footer_runtime::FooterFocusItem item);

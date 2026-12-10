@@ -25,6 +25,8 @@ void ResetFocus();
 // Opens the "Archive todos after" picker (7/14/30/60/90 days, or Never), pre-selected to the
 // currently saved value.
 esp_err_t ShowArchiveAfterModal();
+// Features row click: toggles the row's flag or opens its picker.
+void ActivateRow(FeaturesRow row);
 // Dispatch the archive-after-days modal selection. Returns true if that modal was pending (so
 // the shared submit chain in app_shell stops here).
 bool HandleSelectModalSubmit(int selected_index);

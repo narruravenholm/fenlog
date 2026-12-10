@@ -13,6 +13,7 @@ enum class ActivateIntent : uint8_t {
     kNone = 0,
     kShowHome,
     kShowSettings,
+    kOpenChangelog,
 };
 
 struct ActivateResult {
@@ -26,6 +27,7 @@ using FocusMoveResult = page_actions::FocusMoveOutcome;
 struct ActivateCallbacks {
     std::function<void()> show_home;
     std::function<void()> show_settings;
+    std::function<void()> open_changelog;
 };
 
 ActivateResult HandlePrimaryActivate(const SettingsAboutPageCoordinator& coordinator);

@@ -2,177 +2,123 @@
 
 #include <algorithm>
 
+#include "qr_encoder.h"
+
+using epaper_ui::SettingsCardAccessory;
+using epaper_ui::SettingsCardRow;
+using epaper_ui::SettingsCardSection;
+using epaper_ui::SettingsCardSectionKind;
+
 namespace {
 
-constexpr const char* kPasswordLabel = "Password";
-constexpr const char* kPasswordPlaceholder = "Enter password";
+constexpr const char* kServerGuideUrl = "https://fenlog.narru.dev";
 
-int NextPageIndex(int current_index, int total_items, int items_per_page)
+SettingsCardRow Toggle(const char* label, bool on, bool disabled = false)
 {
-    if (total_items <= 0 || items_per_page <= 0) {
-        return 0;
-    }
-    if (total_items <= items_per_page) {
-        return page_navigation::RovingFocus::WrapIndex(current_index + 1, total_items);
-    }
-
-    const int last_page_index = (total_items - 1) / items_per_page;
-    const int current_page_index = current_index / items_per_page;
-    if (current_page_index < last_page_index) {
-        return (current_page_index + 1) * items_per_page;
-    }
-    return 0;
+    SettingsCardRow row = {};
+    row.label = label;
+    row.accessory = SettingsCardAccessory::kToggle;
+    row.toggle_on = on;
+    row.disabled = disabled;
+    return row;
 }
 
-int PreviousPageIndex(int current_index, int total_items, int items_per_page)
+bool HasSavedNetwork(const NetworkValues& values)
 {
-    if (total_items <= 0 || items_per_page <= 0) {
-        return 0;
-    }
-    if (total_items <= items_per_page) {
-        return page_navigation::RovingFocus::WrapIndex(current_index - 1, total_items);
-    }
-
-    const int last_page_index = (total_items - 1) / items_per_page;
-    const int current_page_index = current_index / items_per_page;
-    if (current_page_index > 0) {
-        return (current_page_index - 1) * items_per_page;
-    }
-    return last_page_index * items_per_page;
+    return values.wifi.has_saved_credentials && !values.wifi.ssid.empty();
 }
 
 }  // namespace
 
 WifiPageCoordinator::WifiPageCoordinator()
 {
-    InitializePasswordInput();
+    RebuildRows();
 }
 
-void WifiPageCoordinator::RefreshFromService(const wifi_service::UiState& ui_state,
-                                             const wifi_service::ScanSnapshot& scan_snapshot)
+void WifiPageCoordinator::RebuildRows()
 {
-    wifi_enabled_ = ui_state.wifi_enabled;
-    access_point_mode_ = ui_state.access_point_mode;
-
-    if (scan_snapshot.state == wifi_service::ScanState::kRunning) {
-        network_status_ = epaper_ui::NetworkListStatus::kIdle;
-    } else if (!scan_snapshot.networks.empty()) {
-        network_status_ = epaper_ui::NetworkListStatus::kNetworksFound;
-    } else if (scan_snapshot.state == wifi_service::ScanState::kComplete ||
-               scan_snapshot.state == wifi_service::ScanState::kFailed) {
-        network_status_ = epaper_ui::NetworkListStatus::kNoNetworks;
+    std::vector<NetworkRow> rows;
+    if (page_ == NetworkPage::kServer) {
+        rows = {NetworkRow::kGeminiOnly, NetworkRow::kConnectServer, NetworkRow::kGeminiKey,
+                NetworkRow::kChangeKey};
+    } else if (page_ == NetworkPage::kSync) {
+        // Everything needs a server: nothing to focus but the footer.
     } else {
-        network_status_ = epaper_ui::NetworkListStatus::kIdle;
-    }
-
-    std::string previously_selected_ssid = SelectedNetworkSsid();
-
-    networks_.clear();
-    networks_.reserve(scan_snapshot.networks.size() + 1);
-    for (const wifi_service::ScannedNetwork& network : scan_snapshot.networks) {
-        networks_.push_back({
-            .ssid = network.ssid,
-            .current_network = ui_state.connected && ui_state.ssid == network.ssid,
-            .private_network = !network.IsOpen(),
-            .signal_strength = network.rssi >= -60 ? epaper_ui::NetworkSignalStrength::kStrong
-                                                   : epaper_ui::NetworkSignalStrength::kMedium,
-        });
-    }
-
-    if (ui_state.connected && !ui_state.ssid.empty()) {
-        const auto existing =
-            std::find_if(networks_.begin(), networks_.end(), [&](const NetworkEntry& entry) {
-                return entry.ssid == ui_state.ssid;
-            });
-        if (existing == networks_.end()) {
-            networks_.push_back({
-                .ssid = ui_state.ssid,
-                .current_network = true,
-                .private_network = true,
-                .signal_strength = ui_state.rssi >= -60 ? epaper_ui::NetworkSignalStrength::kStrong
-                                                        : epaper_ui::NetworkSignalStrength::kMedium,
-            });
+        rows = {NetworkRow::kWifi, NetworkRow::kAutoSwitch};
+        if (HasSavedNetwork(values_)) {
+            rows.push_back(NetworkRow::kSavedNetwork);
         }
+        rows.push_back(NetworkRow::kAddNetwork);
+        rows.push_back(NetworkRow::kAccessPoint);
+        rows.push_back(NetworkRow::kAccessPointName);
+        rows.push_back(NetworkRow::kServer);
     }
+    if (rows == rows_) {
+        return;
+    }
+    const NetworkRow focused = FocusedRow();
+    rows_ = rows;
+    navigation_model_ =
+        page_navigation::BuildWifiPageNavigationModel(static_cast<int>(rows_.size()));
+    int index = 0;
+    const auto it = std::find(rows_.begin(), rows_.end(), focused);
+    if (it != rows_.end()) {
+        index = static_cast<int>(it - rows_.begin());
+    }
+    focus_.Configure(navigation_model_.item_count, index);
+}
 
-    int selected_index = epaper_ui::kNetworkListNoSelection;
-    if (!previously_selected_ssid.empty()) {
-        for (size_t index = 0; index < networks_.size(); ++index) {
-            if (networks_[index].ssid == previously_selected_ssid) {
-                selected_index = static_cast<int>(index);
-                break;
-            }
-        }
-    }
-    if (selected_index == epaper_ui::kNetworkListNoSelection && ui_state.connected &&
-        !ui_state.ssid.empty()) {
-        for (size_t index = 0; index < networks_.size(); ++index) {
-            if (networks_[index].ssid == ui_state.ssid) {
-                selected_index = static_cast<int>(index);
-                break;
-            }
-        }
-    }
-    if (selected_index == epaper_ui::kNetworkListNoSelection && !networks_.empty()) {
-        selected_index = 0;
-    }
-
-    selected_network_index_ = selected_index;
-    if (networks_.empty()) {
-        network_list_active_ = false;
-        network_focus_.Configure(0, 0);
-    } else {
-        const int initial_focus =
-            selected_index != epaper_ui::kNetworkListNoSelection ? selected_index : 0;
-        network_focus_.Configure(NetworkCount(), initial_focus);
-    }
-
-    const int default_focus = navigation_model_.IndexOfRole(
-        page_navigation::NavigationItemRole::kWifiPageNetworkList);
-    focus_.Configure(navigation_model_.item_count,
-                     std::clamp(focus_.index() >= 0 ? focus_.index() : default_focus,
-                                0,
-                                navigation_model_.item_count - 1));
+void WifiPageCoordinator::Refresh(const NetworkValues& values)
+{
+    values_ = values;
+    RebuildRows();
 }
 
 void WifiPageCoordinator::Show()
 {
-    ResetTransientState();
+    page_ = NetworkPage::kNetwork;
+    RebuildRows();
+    focus_.Configure(navigation_model_.item_count, 0);
+}
+
+bool WifiPageCoordinator::OpenSyncPage()
+{
+    if (page_ == NetworkPage::kSync) {
+        return false;
+    }
+    page_ = NetworkPage::kSync;
+    RebuildRows();
+    focus_.Configure(navigation_model_.item_count, 0);
+    return true;
+}
+
+bool WifiPageCoordinator::OpenServerPage()
+{
+    if (page_ != NetworkPage::kNetwork) {
+        return false;
+    }
+    page_ = NetworkPage::kServer;
+    RebuildRows();
+    focus_.Configure(navigation_model_.item_count, 0);
+    return true;
+}
+
+bool WifiPageCoordinator::CloseServerPage()
+{
+    if (page_ != NetworkPage::kServer) {
+        return false;
+    }
+    page_ = NetworkPage::kNetwork;
+    RebuildRows();
+    const auto it = std::find(rows_.begin(), rows_.end(), NetworkRow::kServer);
     focus_.Configure(navigation_model_.item_count,
-                     navigation_model_.IndexOfRole(
-                         page_navigation::NavigationItemRole::kWifiPageWifiToggle));
+                     it == rows_.end() ? 0 : static_cast<int>(it - rows_.begin()));
+    return true;
 }
 
 bool WifiPageCoordinator::MoveFocus(int delta)
 {
-    if (delta == 0) {
-        return false;
-    }
-    if (network_list_active_) {
-        return network_focus_.Move(delta);
-    }
-    return focus_.Move(delta);
-}
-
-bool WifiPageCoordinator::MoveFocusByPage(int delta, int page_size)
-{
-    if (delta == 0) {
-        return false;
-    }
-    if (!network_list_active_ || page_size <= 0) {
-        return MoveFocus(delta);
-    }
-
-    const int total_items = NetworkCount();
-    if (total_items <= 0) {
-        return false;
-    }
-
-    const int current_index = network_focus_.index() >= 0 ? network_focus_.index() : 0;
-    const int next_index =
-        delta > 0 ? NextPageIndex(current_index, total_items, page_size)
-                  : PreviousPageIndex(current_index, total_items, page_size);
-    return network_focus_.SetIndex(next_index);
+    return delta != 0 && focus_.Move(delta);
 }
 
 bool WifiPageCoordinator::SetFocusIndex(int index)
@@ -180,215 +126,150 @@ bool WifiPageCoordinator::SetFocusIndex(int index)
     return focus_.SetIndex(index);
 }
 
-bool WifiPageCoordinator::EnterNetworkList()
-{
-    if (network_list_active_ || networks_.empty()) {
-        return false;
-    }
-    network_list_active_ = true;
-    const int selected_index =
-        SelectedNetworkIndex() != epaper_ui::kNetworkListNoSelection ? SelectedNetworkIndex() : 0;
-    network_focus_.Configure(NetworkCount(), selected_index);
-    return true;
-}
-
-bool WifiPageCoordinator::ExitNetworkList()
-{
-    if (!network_list_active_) {
-        return false;
-    }
-    network_list_active_ = false;
-    return true;
-}
-
-bool WifiPageCoordinator::FocusNetworkRow(int index)
-{
-    if (index < 0 || index >= NetworkCount()) {
-        return false;
-    }
-    const int focus_index = navigation_model_.IndexOfRole(
-        page_navigation::NavigationItemRole::kWifiPageNetworkList);
-    (void)focus_.SetIndex(focus_index);
-    network_list_active_ = false;
-    network_focus_.Configure(NetworkCount(), index);
-    return true;
-}
-
-bool WifiPageCoordinator::SelectNetworkRow(int index)
-{
-    if (index < 0 || index >= NetworkCount()) {
-        return false;
-    }
-    selected_network_index_ = index;
-    network_list_active_ = false;
-    network_focus_.Configure(NetworkCount(), index);
-    return true;
-}
-
-bool WifiPageCoordinator::TogglePasswordVisibility()
-{
-    password_input_state_.password_visible = !password_input_state_.password_visible;
-    return password_input_state_.password_visible;
-}
-
 bool WifiPageCoordinator::IsRoleFocused(page_navigation::NavigationItemRole role) const
 {
     return navigation_model_.IsRoleSelected(focus_.index(), role);
 }
 
-bool WifiPageCoordinator::IsPasswordInputFocused() const
+NetworkRow WifiPageCoordinator::FocusedRow() const
 {
-    return IsRoleFocused(page_navigation::NavigationItemRole::kWifiPagePasswordInput);
-}
-
-void WifiPageCoordinator::ResetTransientState()
-{
-    network_list_active_ = false;
-    password_input_state_.focused = false;
-    password_input_state_.visibility_button_focused = false;
-    password_input_state_.active = false;
+    const page_navigation::NavigationItemDescriptor* item = navigation_model_.ItemAt(focus_.index());
+    if (item == nullptr || item->role != page_navigation::NavigationItemRole::kWifiPageRow ||
+        item->item_index < 0 || item->item_index >= static_cast<int>(rows_.size())) {
+        return NetworkRow::kNone;
+    }
+    return rows_[static_cast<size_t>(item->item_index)];
 }
 
 epaper_ui::WifiPageState WifiPageCoordinator::BuildState() const
 {
+    const wifi_service::UiState& wifi = values_.wifi;
     epaper_ui::WifiPageState state = {};
     state.navigation_focus_index = focus_.index();
-    state.title_text = "WiFi Setup";
-    state.wifi_toggle = {
-        .label_text = "WiFi",
-        .toggle_state = BuildToggleState(
-            wifi_enabled_, IsRoleFocused(page_navigation::NavigationItemRole::kWifiPageWifiToggle)),
-    };
-    state.access_point_toggle = {
-        .label_text = "Access Point",
-        .toggle_state = BuildToggleState(
-            access_point_mode_,
-            IsRoleFocused(page_navigation::NavigationItemRole::kWifiPageEnableApToggle)),
-    };
-    state.network_list = {
-        .status = network_status_,
-        .focused =
-            IsRoleFocused(page_navigation::NavigationItemRole::kWifiPageNetworkList) ||
-            network_list_active_,
-        .active = network_list_active_,
-        .focus_ring_visible = network_list_focus_ring_visible_,
-        .focused_network_index = FocusedNetworkIndex(),
-        .selected_network_index = SelectedNetworkIndex(),
-    };
-    state.network_list.networks.reserve(networks_.size());
-    for (const NetworkEntry& network : networks_) {
-        state.network_list.networks.push_back({
-            .ssid_text = network.ssid,
-            .current_network = network.current_network,
-            .private_network = network.private_network,
-            .signal_strength = network.signal_strength,
-        });
+    state.list.section_gap = 20;
+    state.list.compact_toggles = true;
+    state.list.scrollbar = true;
+    const NetworkRow focused = FocusedRow();
+    const auto it = std::find(rows_.begin(), rows_.end(), focused);
+    state.list.selected_index =
+        it == rows_.end() ? -1 : static_cast<int>(it - rows_.begin());
+
+    if (page_ == NetworkPage::kSync) {
+        state.title_text = "Sync";
+        const auto off = [](const char* label) {
+            return SettingsCardRow{.label = label,
+                                   .accessory = SettingsCardAccessory::kToggle,
+                                   .disabled = true};
+        };
+        const auto value = [](const char* label, const char* text) {
+            return SettingsCardRow{.label = label, .value = text, .disabled = true};
+        };
+        SettingsCardSection server = {.title = "Server"};
+        server.rows = {off("Save on server"), value("Last sync", "needs a server")};
+        state.list.sections.push_back(server);
+        SettingsCardSection what = {.title = "What syncs"};
+        for (const char* label : {"Notes", "Todos", "Reminders", "Shopping", "Books",
+                                  "Article summaries", "Settings backup"}) {
+            what.rows.push_back(off(label));
+        }
+        state.list.sections.push_back(what);
+        SettingsCardSection autosync = {.title = "Auto sync"};
+        autosync.rows = {value("While unlocked", "every 30 min"),
+                         value("On screen change", "if older than 15 min"),
+                         value("While locked", "never")};
+        state.list.sections.push_back(autosync);
+        SettingsCardSection now = {.kind = SettingsCardSectionKind::kButton,
+                                   .button_label = "Sync now",
+                                   .note = "Gemini key only: everything stays on the device.\n"
+                                           "Connect a server in Network to sync.",
+                                   .gap_before = 16,
+                                   .disabled = true};
+        state.list.sections.push_back(now);
+        return state;
     }
 
-    state.password_input = password_input_state_;
-    state.password_input.focused =
-        IsRoleFocused(page_navigation::NavigationItemRole::kWifiPagePasswordInput) ||
-        IsRoleFocused(page_navigation::NavigationItemRole::kWifiPagePasswordVisibilityButton) ||
-        password_input_state_.active;
-    state.password_input.visibility_button_focused =
-        IsRoleFocused(page_navigation::NavigationItemRole::kWifiPagePasswordVisibilityButton);
-    if (!state.password_input.focused) {
-        state.password_input.active = false;
+    if (page_ == NetworkPage::kNetwork) {
+        state.title_text = "Network";
+        SettingsCardSection wifi_card = {.title = "Wi-Fi"};
+        wifi_card.rows.push_back(Toggle("Wi-Fi", wifi.wifi_enabled));
+        wifi_card.rows.push_back(Toggle("Switch automatically", values_.auto_switch,
+                                        !wifi.wifi_enabled));
+        state.list.sections.push_back(wifi_card);
+
+        SettingsCardSection saved = {.title = "Saved \xC2\xB7 tried in this order"};
+        if (HasSavedNetwork(values_)) {
+            saved.rows.push_back({
+                .label = "1  " + wifi.ssid,
+                .value = wifi.connected  ? "connected"
+                         : wifi.reconnecting ? "connecting"
+                                             : "saved",
+            });
+        }
+        saved.rows.push_back(
+            {.label = "+ Add network", .accessory = SettingsCardAccessory::kChevron});
+        saved.note = "No Wi-Fi? Press Sync on Home to search again.";
+        state.list.sections.push_back(saved);
+
+        SettingsCardSection ap = {.title = "Access point"};
+        ap.rows.push_back(Toggle("Access point", wifi.access_point_mode));
+        ap.rows.push_back({.label = "Name",
+                           .value = wifi.ap_ssid.empty() ? "Fenlog-Setup" : wifi.ap_ssid});
+        state.list.sections.push_back(ap);
+
+        SettingsCardSection server = {.title = "Server"};
+        server.rows.push_back({.label = "Connected to",
+                               .value = "No server",
+                               .accessory = SettingsCardAccessory::kChevron});
+        server.note = "Server adds: transcribe, summaries, tags,\n"
+                      "reminders on your phone, articles, updates.";
+        state.list.sections.push_back(server);
+        return state;
     }
 
-    state.scan_button = {
-        .label_text = "Scan",
-        .selected = IsRoleFocused(page_navigation::NavigationItemRole::kWifiPageScanButton),
+    state.title_text = "Network \xE2\x80\x93 no server";
+    state.server_page = true;
+    SettingsCardSection ai = {.title = "AI features \xC2\xB7 choose one"};
+    ai.rows.push_back({.label = "Gemini key only",
+                       .value = values_.gemini_key_set ? "active" : "no key",
+                       .sublabel = "transcribe \xE2\x86\x92 Notes, like usual"});
+    ai.rows.push_back({.label = "Connect a server",
+                       .sublabel = "all features \xC2\xB7 Gemini key not used",
+                       .accessory = SettingsCardAccessory::kChevron});
+    state.list.sections.push_back(ai);
+
+    SettingsCardSection key = {.title = "Gemini key"};
+    key.rows.push_back({.label = "Key",
+                        .value = values_.gemini_key_set
+                                     ? "set \xC2\xB7 \xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" +
+                                           values_.gemini_key_last4
+                                     : "not set"});
+    key.rows.push_back({.label = "Change key", .value = "via fenlog.local"});
+    state.list.sections.push_back(key);
+
+    SettingsCardSection only = {.title = "With Gemini key only",
+                                .kind = SettingsCardSectionKind::kCustom,
+                                .custom_height = 184,
+                                .custom_border = false,
+                                .gap_before = 14};
+    state.list.sections.push_back(only);
+    // This firmware tags and files recordings with the Gemini key alone, so "Auto tags + topics"
+    // is available here (the design marks it as server-only).
+    state.key_only_features = {
+        {"Transcribe \xE2\x86\x92 Notes", true},
+        {"Todos by day (simple)", true},
+        {"Auto tags + topics", true},
+        {"Alarms on your phone", false},
+        {"Articles + sync", false},
+        {"Over-the-air updates", false},
     };
-    state.connect_button = {
-        .label_text = SelectedNetworkIsCurrent() ? "Disconnect" : "Connect",
-        .selected = IsRoleFocused(page_navigation::NavigationItemRole::kWifiPageConnectButton),
-    };
-    state.back = {
-        .label_text = "Back",
-        .selected = IsRoleFocused(page_navigation::NavigationItemRole::kWifiPageBackButton),
-    };
+
+    SettingsCardSection guide = {.title = "Set up a server",
+                                 .kind = SettingsCardSectionKind::kCustom,
+                                 .custom_height = 230};
+    state.list.sections.push_back(guide);
+    static const qr_encoder::QrMatrix matrix = qr_encoder::Encode(kServerGuideUrl);
+    state.guide_qr.size = matrix.size;
+    state.guide_qr.modules = matrix.modules;
+    state.guide_text = "Scan for the guide:\nFenlog server or host\nyour own (open source\non GitHub).";
     return state;
-}
-
-epaper_ui::ToggleVisualState WifiPageCoordinator::BuildToggleState(bool enabled, bool focused)
-{
-    if (focused) {
-        return enabled ? epaper_ui::ToggleVisualState::kFocusOn
-                       : epaper_ui::ToggleVisualState::kFocusOff;
-    }
-    return enabled ? epaper_ui::ToggleVisualState::kOn : epaper_ui::ToggleVisualState::kOff;
-}
-
-epaper_ui::PasswordInputState& WifiPageCoordinator::password_input_state()
-{
-    return password_input_state_;
-}
-
-const epaper_ui::PasswordInputState& WifiPageCoordinator::password_input_state() const
-{
-    return password_input_state_;
-}
-
-bool WifiPageCoordinator::network_list_active() const
-{
-    return network_list_active_;
-}
-
-bool WifiPageCoordinator::HasNetworks() const
-{
-    return !networks_.empty();
-}
-
-int WifiPageCoordinator::FocusedNetworkIndex() const
-{
-    return network_list_active_ && network_focus_.index() >= 0 &&
-                   network_focus_.index() < NetworkCount()
-               ? network_focus_.index()
-               : epaper_ui::kNetworkListNoSelection;
-}
-
-int WifiPageCoordinator::SelectedNetworkIndex() const
-{
-    return selected_network_index_ >= 0 && selected_network_index_ < NetworkCount()
-               ? selected_network_index_
-               : epaper_ui::kNetworkListNoSelection;
-}
-
-std::string WifiPageCoordinator::SelectedNetworkSsid() const
-{
-    const int selected_index = SelectedNetworkIndex();
-    if (selected_index == epaper_ui::kNetworkListNoSelection) {
-        return {};
-    }
-    return networks_[static_cast<size_t>(selected_index)].ssid;
-}
-
-bool WifiPageCoordinator::SelectedNetworkIsCurrent() const
-{
-    const int selected_index = SelectedNetworkIndex();
-    return selected_index != epaper_ui::kNetworkListNoSelection &&
-           networks_[static_cast<size_t>(selected_index)].current_network;
-}
-
-bool WifiPageCoordinator::CommitFocusedNetworkSelection()
-{
-    const int focused_index = FocusedNetworkIndex();
-    if (focused_index == epaper_ui::kNetworkListNoSelection) {
-        return false;
-    }
-    selected_network_index_ = focused_index;
-    return true;
-}
-
-void WifiPageCoordinator::InitializePasswordInput()
-{
-    password_input_state_.label_text = kPasswordLabel;
-    password_input_state_.placeholder_text = kPasswordPlaceholder;
-    password_input_state_.submit_style = epaper_ui::KeyboardInputSubmitStyle::kDone;
-}
-
-int WifiPageCoordinator::NetworkCount() const
-{
-    return static_cast<int>(networks_.size());
 }

@@ -3,26 +3,52 @@
 namespace {
 
 using page_navigation::NavigationItemRole;
+using topic_service::Section;
+
+constexpr const char* kHubNote =
+    "The AI picks from these lists. New ones\n"
+    "show a sparkle until you keep or remove them.\n"
+    "Also reachable via the tag icon in a section.";
+
+const char* SectionTitle(int section)
+{
+    switch (static_cast<Section>(section)) {
+        case Section::kTodos:
+            return "Todo topics";
+        case Section::kShopping:
+            return "Shopping topics";
+        default:
+            return "Notes topics";
+    }
+}
+
+std::string CountText(int count, int section)
+{
+    const char* one = section == static_cast<int>(Section::kShopping) ? "item"
+                      : section == static_cast<int>(Section::kTodos)  ? "todo"
+                                                                       : "note";
+    return std::to_string(count) + " " + one + (count == 1 ? "" : "s");
+}
 
 }  // namespace
 
 SettingsTopicsPageCoordinator::SettingsTopicsPageCoordinator() = default;
 
-void SettingsTopicsPageCoordinator::RebuildNavigationModel(int topic_count)
+void SettingsTopicsPageCoordinator::RebuildNavigationModel(int row_count)
 {
-    navigation_model_ = page_navigation::BuildSettingsTopicsPageNavigationModel(topic_count);
+    navigation_model_ = page_navigation::BuildSettingsTopicsPageNavigationModel(row_count);
 }
 
-void SettingsTopicsPageCoordinator::Show(int topic_count)
+void SettingsTopicsPageCoordinator::Show(int row_count)
 {
-    RebuildNavigationModel(topic_count);
+    RebuildNavigationModel(row_count);
     focus_.Configure(navigation_model_.item_count, 0);
 }
 
-void SettingsTopicsPageCoordinator::Sync(int topic_count)
+void SettingsTopicsPageCoordinator::Sync(int row_count)
 {
     const int previous_index = focus_.index();
-    RebuildNavigationModel(topic_count);
+    RebuildNavigationModel(row_count);
     focus_.Configure(navigation_model_.item_count, previous_index);
 }
 
@@ -50,40 +76,92 @@ int SettingsTopicsPageCoordinator::FocusedTopicIndex() const
     return item->item_index;
 }
 
+std::vector<topic_service::Topic> SettingsTopicsPageCoordinator::SectionTopics(
+    const topic_service::Snapshot& snapshot) const
+{
+    std::vector<topic_service::Topic> used;
+    std::vector<topic_service::Topic> suggested;
+    for (const topic_service::Topic& topic : snapshot.topics) {
+        if (static_cast<int>(topic.section) != section_) {
+            continue;
+        }
+        (topic.suggested ? suggested : used).push_back(topic);
+    }
+    used.insert(used.end(), suggested.begin(), suggested.end());
+    return used;
+}
+
+int SettingsTopicsPageCoordinator::RowCount(const topic_service::Snapshot& snapshot) const
+{
+    return section_ == kHub ? kHubRowCount : static_cast<int>(SectionTopics(snapshot).size());
+}
+
 epaper_ui::SettingsTopicsPageState SettingsTopicsPageCoordinator::BuildState(
     const topic_service::Snapshot& snapshot) const
 {
     epaper_ui::SettingsTopicsPageState state = {};
     state.navigation_focus_index = focus_.index();
+    state.add_selected = IsRoleFocused(NavigationItemRole::kSettingsTopicsNewTopicButton);
+    const int focused = FocusedTopicIndex();
 
-    const int focused_index = FocusedTopicIndex();
-    state.topics_list.items.reserve(snapshot.topics.size());
-    // Design "Notes tags": name + state ("14 notes", "suggested", "pending delete").
-    for (const topic_service::Topic& topic : snapshot.topics) {
-        std::string label = topic.name + " - ";
-        if (topic.pending_delete_since > 0) {
-            label += "pending delete";
-        } else if (topic.suggested) {
-            label += "suggested";
-        } else {
-            const auto it = entry_counts_.find(topic.id);
-            const int count = it != entry_counts_.end() ? it->second : 0;
-            label += std::to_string(count) + (count == 1 ? " entry" : " entries");
+    if (section_ == kHub) {
+        state.hub = true;
+        state.title_text = "Topics";
+        state.note_text = kHubNote;
+        epaper_ui::SettingsCardSection card = {.title = "Per section"};
+        const char* names[kHubRowCount] = {"Notes tags", "Todo topics", "Shopping categories"};
+        for (int s = 0; s < kHubRowCount; ++s) {
+            int used = 0;
+            int fresh = 0;
+            for (const topic_service::Topic& topic : snapshot.topics) {
+                if (static_cast<int>(topic.section) != s) {
+                    continue;
+                }
+                ++(topic.suggested ? fresh : used);
+            }
+            std::string value = std::to_string(used);
+            if (fresh > 0) {
+                value += " \xC2\xB7 " + std::to_string(fresh) + " new";
+            }
+            card.rows.push_back({.label = names[s],
+                                 .value = value,
+                                 .accessory = epaper_ui::SettingsCardAccessory::kChevron});
         }
-        state.topics_list.items.push_back({.label_text = label});
+        card.rows.push_back({.label = "Follow up", .value = "Notes tags + Todo topics"});
+        state.list.sections.push_back(std::move(card));
+        state.list.selected_index = focused;
+        return state;
     }
-    state.topics_list.focused = focused_index >= 0;
-    state.topics_list.active = focused_index >= 0;
-    state.topics_list.selected_item_index =
-        focused_index >= 0 ? focused_index : epaper_ui::kSelectListNoSelection;
 
-    state.new_topic_button = {
-        .label_text = "+ Add by voice",
-        .selected = IsRoleFocused(NavigationItemRole::kSettingsTopicsNewTopicButton),
-    };
-    state.back = {
-        .label_text = "Back",
-        .selected = IsRoleFocused(NavigationItemRole::kSettingsTopicsBackButton),
-    };
+    state.hub = false;
+    state.title_text = SectionTitle(section_);
+    epaper_ui::SettingsCardSection card = {.title = "Used by the AI"};
+    const std::vector<topic_service::Topic> topics = SectionTopics(snapshot);
+    int used_count = 0;
+    for (size_t i = 0; i < topics.size(); ++i) {
+        const topic_service::Topic& topic = topics[i];
+        const auto it = entry_counts_.find(topic.id);
+        const int count = it != entry_counts_.end() ? it->second : 0;
+        if (topic.suggested) {
+            state.suggested.push_back({topic.name, CountText(count, section_)});
+            continue;
+        }
+        ++used_count;
+        epaper_ui::SettingsCardRow row = {.label = topic.name};
+        if (topic.pending_delete_since > 0) {
+            row.value = "pending delete";
+            row.disabled = true;
+            row.strike = true;
+        } else {
+            row.value = CountText(count, section_);
+        }
+        card.rows.push_back(std::move(row));
+    }
+    state.list.sections.push_back(std::move(card));
+    if (focused >= 0 && focused < used_count) {
+        state.list.selected_index = focused;
+    } else if (focused >= used_count) {
+        state.selected_suggested = focused - used_count;
+    }
     return state;
 }

@@ -76,6 +76,8 @@ void SetPortalRouteRegistrar(PortalRouteRegistrar registrar, void* context);
 using ScanDeferProvider = bool (*)(void* context);
 void SetScanDeferProvider(ScanDeferProvider provider, void* context);
 void SetWifiEnabled(bool enabled);
+// Automatic reconnect after a dropped link (Settings > Network > Switch automatically).
+void SetAutoReconnect(bool enabled);
 void SetAccessPointEnabled(bool enabled);
 void EnterAccessPointMode();
 bool ConnectToNetwork(const std::string& ssid, const std::string& password,

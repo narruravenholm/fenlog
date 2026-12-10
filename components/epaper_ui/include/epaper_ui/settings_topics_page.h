@@ -2,37 +2,40 @@
 #define EPAPER_UI_SETTINGS_TOPICS_PAGE_H_
 
 #include <cstdint>
-#include <string_view>
+#include <string>
+#include <vector>
 
-#include "epaper_ui/button.h"
 #include "epaper_ui/global_footer.h"
-#include "epaper_ui/select_list.h"
+#include "epaper_ui/settings_card_list.h"
 #include "epaper_ui/status_bar.h"
 
 namespace epaper_ui {
 
-struct SettingsTopicsPageState {
-    int navigation_focus_index = -1;
-    std::string_view title_text = "Topics";
-    // One row per topic_service::Topic (label_text = topic name). focused/active both mirror
-    // whether roving focus is currently on a topic row -- there is no separate "entered" sub-mode
-    // here, unlike the day-grouped timeline lists, since each row is its own top-level roving
-    // focus item.
-    SelectListState topics_list = {};
-    ButtonState new_topic_button = {};
-    // Returns to the Settings hub -- this page is reached only from there.
-    ButtonState back = {};
+// Design S67 "Topics" (hub: one row per section) and S96/S97 "<Section> topics" (the topics of
+// one section: a "USED BY THE AI" card, "SUGGESTED BY THE AI" dashed rows, "+ Add by voice").
+struct SettingsTopicsSuggestedRow {
+    std::string label = {};
+    std::string value = {};
+
+    bool operator==(const SettingsTopicsSuggestedRow& other) const = default;
 };
 
-UiRect SettingsTopicsListBounds(int portrait_width,
-                                int portrait_height,
-                                const SettingsTopicsPageState& state);
-UiRect SettingsTopicsNewTopicButtonBounds(int portrait_width,
-                                          int portrait_height,
-                                          const SettingsTopicsPageState& state);
-UiRect SettingsTopicsBackButtonBounds(int portrait_width,
-                                      int portrait_height,
-                                      const SettingsTopicsPageState& state);
+struct SettingsTopicsPageState {
+    int navigation_focus_index = -1;
+    std::string title_text = "Topics";
+    // Hub: `list` holds the "PER SECTION" card and `note_text` the grey note below it.
+    // Section page: `list` holds the "USED BY THE AI" card, `suggested` the dashed rows.
+    bool hub = true;
+    SettingsCardListState list = {};
+    std::string note_text = {};
+    std::vector<SettingsTopicsSuggestedRow> suggested = {};
+    // Focus over suggested rows (index into `suggested`), -1 = none.
+    int selected_suggested = -1;
+    bool add_selected = false;
+
+    bool operator==(const SettingsTopicsPageState& other) const = default;
+};
+
 void DrawSettingsTopicsPage(uint8_t* framebuffer,
                             int raw_width,
                             int raw_height,

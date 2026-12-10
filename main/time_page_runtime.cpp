@@ -5,6 +5,7 @@
 
 #include "epaper_ui/time_page.h"
 #include "esp_log.h"
+#include "feature_flags.h"
 #include "overlay_runtime.h"
 #include "page_navigation/page_focus_projection.h"
 #include "project_assets.h"
@@ -253,13 +254,24 @@ esp_err_t SyncFromService(bool request_refresh_if_active)
     return err;
 }
 
-void ToggleMeridiem()
+void ToggleClock24()
 {
-    {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        s_coordinator.ToggleMeridiem();
-    }
+    feature_flags::Flags flags = feature_flags::Get();
+    flags.clock_24h = !flags.clock_24h;
+    (void)feature_flags::Set(flags);
     (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+}
+
+void ToggleInternet()
+{
+    timezone_service::SettingsPatch patch = {};
+    patch.has_enabled = true;
+    patch.enabled = !timezone_service::GetSnapshot().settings.enabled;
+    // The service's change event re-syncs and repaints this page.
+    const timezone_service::Result result = timezone_service::ApplySettingsPatch(patch);
+    if (!result.success) {
+        ESP_LOGW(kTag, "Toggle internet time failed: %s", result.message.c_str());
+    }
 }
 
 esp_err_t Save()
@@ -282,7 +294,9 @@ esp_err_t Save()
 
     epaper_ui::ToastState toast = {};
     toast.visible = true;
-    toast.body_text = result.success ? "Time saved" : "Couldn't save time";
+    toast.body_text = !result.success          ? "Couldn't save time"
+                      : patch.has_manual_datetime ? "Time saved"
+                                                  : "Time zone saved";
     toast.leading_icon = project_assets::GetIcon(EmbeddedIconId::kTime);
     (void)overlay_runtime::ShowToastForDuration(toast, 2000);
     return result.success ? ESP_OK : ESP_FAIL;

@@ -13,7 +13,6 @@ namespace {
 
 constexpr int kMargin = design::spacing::k16;
 constexpr int kContentTopGap = design::spacing::k32;
-constexpr int kWelcomeMiddleGap = design::spacing::k48;
 constexpr int kMiddleMenuGap = design::spacing::k8;
 constexpr int kDashboardRowHeight = 64;
 constexpr auto kProgressLabelRole = design::TypographyRole::kLabelSmallBlack;
@@ -45,6 +44,8 @@ ProgressBarStyle ProgressStyle(int width)
 {
     ProgressBarStyle style = {};
     style.label_role = kProgressLabelRole;
+    // Design S10: 8 px bar (1 px border, 6 px fill) at y268, labels at y280.
+    style.bar_height = 8;
     style.width = width;
     return style;
 }
@@ -81,14 +82,15 @@ MenuContainerState MenuState(const DashboardPageState& state)
     return {state.menu.selected_index, VisibleCount(state)};
 }
 
-MenuContainerStyle MenuStyle(int width)
+MenuContainerStyle MenuStyle(int width, const DashboardPageState& state)
 {
     MenuContainerStyle style = {};
     style.direction = MenuContainerDirection::kVertical;
     style.sizing = MenuContainerSizing::kFixedItemExtent;
     style.width = width;
     // Design S10: 64 px rows (316..636) so the due-alarm card at y646 never covers Reading.
-    style.item_height = kDashboardRowHeight;
+    // First run (hint card instead of the progress bar, design S11): 60 px rows from y350.
+    style.item_height = state.shows_completion_banner ? 60 : kDashboardRowHeight;
     style.item_gap = 0;
     return style;
 }
@@ -109,7 +111,8 @@ Layout BuildLayout(int portrait_width, int portrait_height, const DashboardPageS
     Layout layout = {};
     layout.welcome =
         WelcomeMessageBounds(kMargin, content_top, state.welcome_message, WelcomeStyle(page_width));
-    const int middle_y = layout.welcome.bottom() + kWelcomeMiddleGap;
+    // Design S10/S11: the bar / hint card sits at y268 whatever the headline length.
+    const int middle_y = std::max(268, layout.welcome.bottom() + design::spacing::k16);
     layout.shows_banner = state.shows_completion_banner;
     if (layout.shows_banner) {
         layout.middle = CompletionBannerBounds(kMargin, middle_y, state.completion_banner,
@@ -118,7 +121,8 @@ Layout BuildLayout(int portrait_width, int portrait_height, const DashboardPageS
         layout.middle =
             ProgressBarBounds(kMargin, middle_y, state.current_progress, ProgressStyle(page_width));
     }
-    layout.menu_y = layout.middle.bottom() + kMiddleMenuGap;
+    // Rows start 48 px below the bar (y316) or 8 px below the hint card (y350).
+    layout.menu_y = layout.shows_banner ? layout.middle.bottom() + kMiddleMenuGap : middle_y + 48;
     return layout;
 }
 
@@ -207,7 +211,7 @@ UiRect DashboardMenuItemBounds(int portrait_width,
     }
     const Layout layout = BuildLayout(portrait_width, portrait_height, state);
     return MenuContainerItemBounds(kMargin, layout.menu_y, MenuState(state),
-                                   MenuStyle(PageWidth(portrait_width)), VisualRow(state, index));
+                                   MenuStyle(PageWidth(portrait_width), state), VisualRow(state, index));
 }
 
 bool HitTestDashboardMenuItem(int portrait_width,
@@ -275,7 +279,7 @@ void DrawDashboardPage(uint8_t* framebuffer,
             continue;
         }
         const UiRect bounds = MenuContainerItemBounds(kMargin, layout.menu_y, MenuState(state),
-                                                      MenuStyle(page_width), row);
+                                                      MenuStyle(page_width, state), row);
         MenuItemState item = {};
         item.label_text = DashboardMenuItemLabel(index);
         item.selected = index == state.menu.selected_index;

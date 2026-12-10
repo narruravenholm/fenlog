@@ -14,12 +14,15 @@ enum class ActivateIntent : uint8_t {
     kShowHome,
     kShowSettings,
     kShowArchiveAfterModal,
+    // A Features row: toggle its flag or open its picker (row in ActivateResult::row).
+    kActivateRow,
 };
 
 struct ActivateResult {
     ActivateIntent intent = ActivateIntent::kNone;
     bool handled = false;
     bool play_activate_cue = false;
+    FeaturesRow row = FeaturesRow::kCount;
 };
 
 using FocusMoveResult = page_actions::FocusMoveOutcome;
@@ -28,6 +31,7 @@ struct ActivateCallbacks {
     std::function<void()> show_home;
     std::function<void()> show_settings;
     std::function<void()> show_archive_after_modal;
+    std::function<void(FeaturesRow)> activate_row;
 };
 
 ActivateResult HandlePrimaryActivate(const SettingsTodosPageCoordinator& coordinator);

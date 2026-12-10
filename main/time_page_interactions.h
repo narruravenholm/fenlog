@@ -14,7 +14,8 @@ enum class ActivateIntent : uint8_t {
     kShowTimezoneModal,
     kEditHour,
     kEditMinute,
-    kToggleMeridiem,
+    kToggleClock24,
+    kToggleInternet,
     kEditMonth,
     kEditDay,
     kEditYear,
@@ -38,7 +39,8 @@ struct ActivateCallbacks {
     std::function<void()> show_timezone_modal;
     std::function<void()> edit_hour;
     std::function<void()> edit_minute;
-    std::function<void()> toggle_meridiem;
+    std::function<void()> toggle_clock24;
+    std::function<void()> toggle_internet;
     std::function<void()> edit_month;
     std::function<void()> edit_day;
     std::function<void()> edit_year;

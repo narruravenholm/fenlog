@@ -74,6 +74,7 @@ recording_archive_service::RecordingTag s_pending_file_tag =
     recording_archive_service::RecordingTag::kNote;
 recording_auto_file::Mode s_next_file_mode = recording_auto_file::Mode::kFixed;
 std::atomic<int64_t> s_topic_capture_armed_us{0};
+std::atomic<int> s_topic_capture_section{0};
 bool s_topic_capture_pending = false;  // the current take started inside the topic window
 
 // Cue tokens make a late callback harmless: every cue we queue bumps the token, so a
@@ -402,7 +403,9 @@ void ProcessTopicFromRecording(recording_service::RecordedClipPtr clip)
     }
     clip.reset();
 
-    const std::string created_id = name.empty() ? std::string() : topic_service::Create(name);
+    const std::string created_id = name.empty() ? std::string() : topic_service::Create(
+        name, static_cast<topic_service::Section>(
+                  s_topic_capture_section.load(std::memory_order_relaxed)));
 
     std::lock_guard<std::mutex> lock(s_mutex);
     if (!created_id.empty()) {
@@ -454,8 +457,9 @@ const std::array<TagOption, 5>& TagOptions()
     return kTagOptions;
 }
 
-void ArmTopicCapture()
+void ArmTopicCapture(topic_service::Section section)
 {
+    s_topic_capture_section.store(static_cast<int>(section), std::memory_order_relaxed);
     s_topic_capture_armed_us.store(esp_timer_get_time(), std::memory_order_relaxed);
 }
 

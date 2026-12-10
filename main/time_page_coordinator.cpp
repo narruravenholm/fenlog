@@ -3,6 +3,9 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
+
+#include "feature_flags.h"
 
 namespace {
 
@@ -54,14 +57,8 @@ void TimePageCoordinator::LoadFromSnapshot(const timezone_service::Snapshot& sna
     day_ = date[2];
 
     const std::array<std::string, 3> time = Split3(snapshot.runtime.current_time, ':');
-    const int hour24 = std::atoi(time[0].c_str());
+    hour_ = Pad2(std::atoi(time[0].c_str()));
     minute_ = time[1].empty() ? std::string("00") : time[1];
-    meridiem_pm_ = hour24 >= 12;
-    int hour12 = hour24 % 12;
-    if (hour12 == 0) {
-        hour12 = 12;
-    }
-    hour_ = Pad2(hour12);
 }
 
 void TimePageCoordinator::RefreshFromService(
@@ -69,6 +66,8 @@ void TimePageCoordinator::RefreshFromService(
     const std::vector<timezone_service::TimezoneInfo>& timezones)
 {
     timezones_ = timezones;
+    internet_enabled_ = snapshot.settings.enabled;
+    last_sync_epoch_ = snapshot.runtime.last_network_sync_epoch;
     if (!user_edited_) {
         LoadFromSnapshot(snapshot);
     }
@@ -77,8 +76,7 @@ void TimePageCoordinator::RefreshFromService(
 void TimePageCoordinator::PrepareForShow()
 {
     user_edited_ = false;
-    focus_.Configure(navigation_model_.item_count,
-                     navigation_model_.IndexOfRole(NavigationItemRole::kTimePageTimezone));
+    focus_.Configure(navigation_model_.item_count, 0);
 }
 
 bool TimePageCoordinator::MoveFocus(int delta)
@@ -158,12 +156,6 @@ void TimePageCoordinator::SetYear(const std::string& value)
     user_edited_ = true;
 }
 
-void TimePageCoordinator::ToggleMeridiem()
-{
-    meridiem_pm_ = !meridiem_pm_;
-    user_edited_ = true;
-}
-
 void TimePageCoordinator::MarkSaved()
 {
     user_edited_ = false;
@@ -172,64 +164,92 @@ void TimePageCoordinator::MarkSaved()
 timezone_service::SettingsPatch TimePageCoordinator::BuildSettingsPatch() const
 {
     timezone_service::SettingsPatch patch = {};
-    patch.has_enabled = true;
-    patch.enabled = true;
     patch.has_timezone_name = true;
     patch.timezone_name = timezone_name_;
-
-    int hour12 = std::atoi(hour_.c_str());
-    int hour24 = hour12 % 12;
-    if (meridiem_pm_) {
-        hour24 += 12;
+    if (!internet_enabled_) {
+        patch.has_manual_datetime = true;
+        patch.manual_date = year_ + "-" + month_ + "-" + day_;
+        patch.manual_time = Pad2(std::atoi(hour_.c_str()) % 24) + ":" +
+                            (minute_.empty() ? std::string("00") : minute_);
     }
-    patch.has_manual_datetime = true;
-    patch.manual_date = year_ + "-" + month_ + "-" + day_;
-    patch.manual_time = Pad2(hour24) + ":" + (minute_.empty() ? std::string("00") : minute_);
     return patch;
 }
 
+namespace {
+
+// "today 06:02", "yesterday 21:40", "Dec 07 06:02"; "never" when the clock was never synced.
+std::string LastSetText(uint32_t epoch, bool use_24h)
+{
+    if (epoch == 0) {
+        return "never";
+    }
+    const std::time_t when = static_cast<std::time_t>(epoch);
+    const std::time_t now = std::time(nullptr);
+    std::tm w = {};
+    std::tm n = {};
+    localtime_r(&when, &w);
+    localtime_r(&now, &n);
+    char clock[16] = {};
+    std::strftime(clock, sizeof(clock), use_24h ? "%H:%M" : "%I:%M %p", &w);
+    std::string time_text = clock;
+    if (!use_24h && time_text.size() > 1 && time_text[0] == '0') {
+        time_text.erase(0, 1);
+    }
+    const int day_diff = (n.tm_year - w.tm_year) * 366 + (n.tm_yday - w.tm_yday);
+    if (day_diff == 0) {
+        return "today " + time_text;
+    }
+    if (day_diff == 1) {
+        return "yesterday " + time_text;
+    }
+    char date[16] = {};
+    std::strftime(date, sizeof(date), "%b %d", &w);
+    return std::string(date) + " " + time_text;
+}
+
+}  // namespace
+
 epaper_ui::TimePageState TimePageCoordinator::BuildState() const
 {
+    const bool use_24h = feature_flags::Get().clock_24h;
     epaper_ui::TimePageState state = {};
     state.navigation_focus_index = focus_.index();
+    state.list.section_gap = 20;
+    state.list.compact_toggles = true;
+    state.list.scrollbar = true;
 
-    state.timezone.label_text = "Timezone";
-    state.timezone.placeholder_text = "Select timezone";
-    state.timezone.value_text = timezone_description_;
-    state.timezone.focused = IsRoleFocused(NavigationItemRole::kTimePageTimezone);
+    using epaper_ui::SettingsCardAccessory;
+    epaper_ui::SettingsCardSection clock = {.title = "Clock"};
+    clock.rows.push_back({.label = "24-hour clock",
+                          .accessory = SettingsCardAccessory::kToggle,
+                          .toggle_on = use_24h});
+    clock.rows.push_back({.label = "Time zone",
+                          .value = timezone_name_.empty() ? "not set" : timezone_name_,
+                          .accessory = SettingsCardAccessory::kChevron});
+    state.list.sections.push_back(std::move(clock));
 
-    state.hour.value_text = hour_;
-    state.hour.suffix_text = "HR";
-    state.hour.max_length = 2;
-    state.hour.focused = IsRoleFocused(NavigationItemRole::kTimePageHour);
+    epaper_ui::SettingsCardSection source = {.title = "Time source"};
+    source.rows.push_back({.label = "Set from internet",
+                           .accessory = SettingsCardAccessory::kToggle,
+                           .toggle_on = internet_enabled_});
+    source.rows.push_back({.label = "Last set", .value = LastSetText(last_sync_epoch_, use_24h)});
+    state.list.sections.push_back(std::move(source));
 
-    state.minute.value_text = minute_;
-    state.minute.suffix_text = "MIN";
-    state.minute.max_length = 2;
-    state.minute.focused = IsRoleFocused(NavigationItemRole::kTimePageMinute);
+    epaper_ui::SettingsCardSection manual = {.title = "Manual time"};
+    manual.kind = epaper_ui::SettingsCardSectionKind::kCustom;
+    manual.custom_height = 128;
+    manual.custom_focus_count = 5;
+    state.list.sections.push_back(std::move(manual));
 
-    state.meridiem.label_text = meridiem_pm_ ? "PM" : "AM";
-    state.meridiem.selected = IsRoleFocused(NavigationItemRole::kTimePageMeridiem);
+    epaper_ui::SettingsCardSection save = {};
+    save.kind = epaper_ui::SettingsCardSectionKind::kButton;
+    save.button_label = "Save";
+    save.note = "Manual time is only used when\n\"Set from internet\" is off.";
+    state.list.sections.push_back(std::move(save));
 
-    state.month.value_text = month_;
-    state.month.placeholder_text = "MM";
-    state.month.max_length = 2;
-    state.month.focused = IsRoleFocused(NavigationItemRole::kTimePageMonth);
-
-    state.day.value_text = day_;
-    state.day.placeholder_text = "DD";
-    state.day.max_length = 2;
-    state.day.focused = IsRoleFocused(NavigationItemRole::kTimePageDay);
-
-    state.year.value_text = year_;
-    state.year.placeholder_text = "YYYY";
-    state.year.max_length = 4;
-    state.year.focused = IsRoleFocused(NavigationItemRole::kTimePageYear);
-
-    state.save.label_text = "Sync & Save";
-    state.save.selected = IsRoleFocused(NavigationItemRole::kTimePageSave);
-
-    state.back.label_text = "Back";
-    state.back.selected = IsRoleFocused(NavigationItemRole::kTimePageBackButton);
+    state.fields = {hour_, minute_, day_, month_, year_};
+    const int focus = focus_.index();
+    state.list.selected_index = focus < 10 ? focus : -1;
+    state.focused_field = focus >= 4 && focus < 9 ? focus - 4 : -1;
     return state;
 }

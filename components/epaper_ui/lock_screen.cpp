@@ -468,7 +468,8 @@ void DrawLockScreen(uint8_t* framebuffer,
         }
 
         if (pending_count > static_cast<int>(row_count)) {
-            cursor_y += design::lock_screen::kRowGap;
+            // Design S70: centred, 28 px under the last row.
+            cursor_y += 28;
             const int more_count = pending_count - static_cast<int>(row_count);
             const std::string more_text =
                 "+" + std::to_string(more_count) + " more pending";
@@ -477,7 +478,9 @@ void DrawLockScreen(uint8_t* framebuffer,
                                raw_height,
                                portrait_width,
                                portrait_height,
-                               content_left,
+                               content_left + (content_width -
+                                               MeasureText(design::TypographyRole::kLabelSmall,
+                                                           more_text)) / 2,
                                cursor_y,
                                more_text,
                                design::TypographyRole::kLabelSmall,

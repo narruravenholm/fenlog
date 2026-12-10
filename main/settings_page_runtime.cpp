@@ -107,7 +107,7 @@ SettingsPageCoordinator::Values BuildValues()
     SettingsPageCoordinator::Values values = {};
     const wifi_service::UiState wifi = wifi_service::GetUiState();
     values.network = !wifi.wifi_enabled ? "Off" : (wifi.connected ? wifi.ssid : "Not connected");
-    values.sync = wifi.connected ? "Sync now" : "Offline";
+    values.sync = "no server";
 
     const timezone_service::Snapshot tz = timezone_service::GetSnapshot();
     std::string city = tz.settings.location;
@@ -123,7 +123,8 @@ SettingsPageCoordinator::Values BuildValues()
             }
         }
     }
-    values.time = city.empty() ? "12h" : "12h · " + city;
+    const std::string clock = feature_flags::Get().clock_24h ? "24h" : "12h";
+    values.time = city.empty() ? clock : clock + " · " + city;
 
     storage_service::StorageStats stats = {};
     if (storage_service::GetStorageStats(&stats) && stats.available) {
@@ -286,63 +287,12 @@ bool ConsumePendingShowAbout()
     return s_pending_show_about.exchange(false, std::memory_order_relaxed);
 }
 
-namespace {
-std::atomic<bool> s_features_pending{false};
-}  // namespace
-
 void ToggleSounds()
 {
     feature_flags::Flags flags = feature_flags::Get();
     flags.sounds = !flags.sounds;
     (void)feature_flags::Set(flags);
     (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
-}
-
-bool ShowFeaturesModal()
-{
-    const feature_flags::Flags flags = feature_flags::Get();
-    epaper_ui::SelectModalState modal = {};
-    modal.multi_select = true;
-    modal.title_text = "Features";
-    // Row order must match HandleFeaturesSubmit. Notes is always on and not listed.
-    modal.items.push_back({.label_text = "Todos", .checked = flags.todos});
-    modal.items.push_back({.label_text = "Todo alarms", .checked = flags.todo_alarms});
-    modal.items.push_back({.label_text = "Shopping", .checked = flags.shopping});
-    modal.items.push_back({.label_text = "Follow up", .checked = flags.follow_up});
-    modal.items.push_back({.label_text = "Books", .checked = flags.books});
-    modal.items.push_back({.label_text = "Suggest new tags", .checked = flags.suggest_tags});
-    modal.items.push_back({.label_text = "Done", .is_submit = true});
-    // The Archive (done todos, days kept) moved here from the Settings list (design S69).
-    modal.items.push_back({.label_text = "Archive settings", .is_submit = true});
-    s_features_pending.store(true);
-    const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-        s_features_pending.store(false);
-        return false;
-    }
-    return true;
-}
-
-bool HandleFeaturesSubmit(const std::vector<bool>& checked_items, int selected_index)
-{
-    if (!s_features_pending.exchange(false)) {
-        return false;
-    }
-    if (selected_index == 7) {
-        RequestShowTodos();
-    }
-    if (checked_items.size() < 6) {
-        return true;
-    }
-    feature_flags::Flags flags = feature_flags::Get();
-    flags.todos = checked_items[0];
-    flags.todo_alarms = checked_items[1];
-    flags.shopping = checked_items[2];
-    flags.follow_up = checked_items[3];
-    flags.books = checked_items[4];
-    flags.suggest_tags = checked_items[5];
-    (void)feature_flags::Set(flags);
-    return true;
 }
 
 }  // namespace settings_page_runtime

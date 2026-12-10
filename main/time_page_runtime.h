@@ -25,7 +25,10 @@ void ResetFocus();
 esp_err_t SyncFromService(bool request_refresh_if_active);
 
 // Field activations (invoked by the page-input activate callbacks).
-void ToggleMeridiem();
+// 24-hour clock row: flips feature_flags clock_24h (status bar, lock screen, todo times).
+void ToggleClock24();
+// "Set from internet" row: turns network time sync on/off.
+void ToggleInternet();
 esp_err_t Save();
 esp_err_t ShowTimezoneModal();
 esp_err_t ShowFieldKeyboard(page_navigation::NavigationItemRole field);

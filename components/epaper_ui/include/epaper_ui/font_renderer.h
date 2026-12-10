@@ -18,13 +18,27 @@ int LineHeight(design::TypographyRole role);
 
 namespace font_renderer_detail {
 
-// The bitmap fonts are ASCII only. Map the few UTF-8 characters the design uses onto it: the
-// middle dot becomes kMiddleDot (drawn as a raised period), dashes/quotes/ellipsis their ASCII
-// form, any other non-ASCII character a single '?'.
+// The bitmap fonts are ASCII, plus (small FreeType sizes only, see
+// scripts/generate_epaper_fonts_freetype.py) a few design symbols in private slots past DEL.
+// Arrow, dashes, bullet and check mark use their slot when the font has it and an ASCII stand-in
+// otherwise; the middle dot becomes kMiddleDot (drawn as a raised period); quotes and ellipsis
+// their ASCII form; anything else a single '?'.
 inline constexpr char kMiddleDot = '\x7F';
+inline constexpr unsigned char kSlotArrow = 0x80;
+inline constexpr unsigned char kSlotEnDash = 0x81;
+inline constexpr unsigned char kSlotEmDash = 0x82;
+inline constexpr unsigned char kSlotBullet = 0x83;
+inline constexpr unsigned char kSlotCheck = 0x84;
 
-inline std::string NormalizeText(std::string_view text)
+inline std::string NormalizeText(std::string_view text, unsigned last_char = 126)
 {
+    const auto slot = [&](std::string& out, unsigned char code, const char* fallback) {
+        if (last_char >= code) {
+            out.push_back(static_cast<char>(code));
+        } else {
+            out.append(fallback);
+        }
+    };
     std::string out;
     out.reserve(text.size());
     for (size_t i = 0; i < text.size();) {
@@ -42,12 +56,25 @@ inline std::string NormalizeText(std::string_view text)
         i += len;
         switch (cp) {
             case 0xB7:
-            case 0x2022:
             case 0x22C5:
                 out.push_back(kMiddleDot);
                 break;
+            case 0x2022:
+                if (last_char >= kSlotBullet) {
+                    out.push_back(static_cast<char>(kSlotBullet));
+                } else {
+                    out.push_back(kMiddleDot);
+                }
+                break;
             case 0x2013:
+                slot(out, kSlotEnDash, "-");
+                break;
             case 0x2014:
+                slot(out, kSlotEmDash, "-");
+                break;
+            case 0x2713:
+                slot(out, kSlotCheck, "v");
+                break;
             case 0x2212:
                 out.push_back('-');
                 break;
@@ -66,7 +93,10 @@ inline std::string NormalizeText(std::string_view text)
                 out.push_back(' ');
                 break;
             case 0x2192:
-                out.append("->");
+                slot(out, kSlotArrow, "->");
+                break;
+            case 0x203A:  // single right angle quote, "Reading > Articles"
+                out.push_back('>');
                 break;
             default:
                 out.push_back('?');
@@ -136,6 +166,10 @@ inline FontSelection FontForRole(design::TypographyRole role)
         return MakeFontSelection(spec, 16, epaper_fonts::kInter16SemiBold,
                                  epaper_fonts::kInter16Bold, epaper_fonts::kInter16Black);
     }
+    if (spec.size == design::typography::k17) {
+        return MakeFontSelection(spec, 17, epaper_fonts::kInter17SemiBold,
+                                 epaper_fonts::kInter17Bold, epaper_fonts::kInter17Black);
+    }
     if (spec.size == design::typography::k18) {
         return MakeFontSelection(spec, 18, epaper_fonts::kInter18SemiBold,
                                  epaper_fonts::kInter18Bold, epaper_fonts::kInter18Black);
@@ -189,7 +223,8 @@ void DrawText(const DrawPixelFn& draw_pixel,
     using font_renderer_detail::ScaleMetric;
 
     const font_renderer_detail::FontSelection selection = FontForRole(role);
-    const std::string normalized = font_renderer_detail::NormalizeText(text_in);
+    const std::string normalized =
+        font_renderer_detail::NormalizeText(text_in, selection.font->last_char);
     const std::string_view text = normalized;
     int cursor_x = x;
     for (size_t index = 0; index < text.size(); ++index) {

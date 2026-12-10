@@ -227,10 +227,11 @@ bool ShowInfoModal()
     epaper_ui::SelectModalState modal = {};
     modal.title_text = "How Shopping works";
     modal.body_text =
-        "- Say \"add oat milk\" - the AI files it under the right category.\n"
+        "- Say \"add oat milk\" \xE2\x80\x93 the AI files it under the right category.\n"
         "- Categories are made by the AI. Change them with the tag button.\n"
         "- Ticked items are greyed and removed after 1 day.";
     modal.items.push_back({"Got it"});
+    modal.top_y = 120;  // design S95i
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_info_pending = true;

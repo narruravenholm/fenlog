@@ -22,9 +22,16 @@ ActivateResult HandlePrimaryActivate(TimePageCoordinator& coordinator)
         case NavigationItemRole::kTimePageMinute:
             result.intent = ActivateIntent::kEditMinute;
             break;
-        case NavigationItemRole::kTimePageMeridiem:
-            result.intent = ActivateIntent::kToggleMeridiem;
-            result.apply_page_state = true;
+        case NavigationItemRole::kTimePageClock24:
+            result.intent = ActivateIntent::kToggleClock24;
+            break;
+        case NavigationItemRole::kTimePageInternet:
+            result.intent = ActivateIntent::kToggleInternet;
+            break;
+        case NavigationItemRole::kTimePageLastSet:
+            // Read-only row.
+            result.handled = false;
+            result.play_activate_cue = false;
             break;
         case NavigationItemRole::kTimePageMonth:
             result.intent = ActivateIntent::kEditMonth;
@@ -37,11 +44,6 @@ ActivateResult HandlePrimaryActivate(TimePageCoordinator& coordinator)
             break;
         case NavigationItemRole::kTimePageSave:
             result.intent = ActivateIntent::kSave;
-            break;
-        case NavigationItemRole::kTimePageBackButton:
-            // Returns to the Settings hub -- this page is only ever reached from there now, so
-            // there's no other source to track (unlike Details' multi-source back button).
-            result.intent = ActivateIntent::kShowSettings;
             break;
         case NavigationItemRole::kFooterHome:
             result.intent = ActivateIntent::kShowHome;
@@ -81,9 +83,14 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
                 callbacks.edit_minute();
             }
             break;
-        case ActivateIntent::kToggleMeridiem:
-            if (callbacks.toggle_meridiem) {
-                callbacks.toggle_meridiem();
+        case ActivateIntent::kToggleClock24:
+            if (callbacks.toggle_clock24) {
+                callbacks.toggle_clock24();
+            }
+            break;
+        case ActivateIntent::kToggleInternet:
+            if (callbacks.toggle_internet) {
+                callbacks.toggle_internet();
             }
             break;
         case ActivateIntent::kEditMonth:

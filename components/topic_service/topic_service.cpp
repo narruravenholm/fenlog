@@ -18,7 +18,20 @@ namespace {
 
 constexpr const char* kTag = "TopicService";
 constexpr const char* kTopicsFileName = "topics.json";
-constexpr std::array<const char*, 3> kDefaultTopicNames = {"Home", "Car", "Shopping"};
+struct DefaultTopic {
+    const char* name;
+    Section section;
+};
+constexpr std::array<DefaultTopic, 8> kDefaultTopics = {{
+    {"Idea", Section::kNotes},
+    {"Note", Section::kNotes},
+    {"Home", Section::kTodos},
+    {"Work", Section::kTodos},
+    {"Produce", Section::kShopping},
+    {"Dairy", Section::kShopping},
+    {"Bakery", Section::kShopping},
+    {"Household", Section::kShopping},
+}};
 
 std::mutex s_mutex;
 Snapshot s_snapshot = {};
@@ -108,10 +121,11 @@ std::vector<Topic> BuildDefaultTopics()
     std::vector<Topic> topics;
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     int index = 1;
-    for (const char* name : kDefaultTopicNames) {
+    for (const DefaultTopic& seed : kDefaultTopics) {
         Topic topic;
         topic.id = "t" + std::to_string(index++);
-        topic.name = name;
+        topic.name = seed.name;
+        topic.section = seed.section;
         topic.created_unix_seconds = now;
         topics.push_back(std::move(topic));
     }
@@ -130,6 +144,9 @@ std::string BuildRegistryJson(const std::vector<Topic>& topics)
                                 static_cast<double>(topic.created_unix_seconds));
         if (topic.suggested) {
             cJSON_AddBoolToObject(item, "suggested", true);
+        }
+        if (topic.section != Section::kNotes) {
+            cJSON_AddNumberToObject(item, "section", static_cast<int>(topic.section));
         }
         if (topic.pending_delete_since > 0) {
             cJSON_AddNumberToObject(item, "pending_delete_since",
@@ -183,6 +200,10 @@ bool ParseRegistryJson(const std::string& json_text, std::vector<Topic>* topics_
             topic.created_unix_seconds = static_cast<int64_t>(created->valuedouble);
         }
         topic.suggested = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(item, "suggested"));
+        cJSON* section = cJSON_GetObjectItemCaseSensitive(item, "section");
+        if (cJSON_IsNumber(section) && section->valueint > 0 && section->valueint < kSectionCount) {
+            topic.section = static_cast<Section>(section->valueint);
+        }
         cJSON* pending = cJSON_GetObjectItemCaseSensitive(item, "pending_delete_since");
         if (cJSON_IsNumber(pending)) {
             topic.pending_delete_since = static_cast<int64_t>(pending->valuedouble);
@@ -269,6 +290,25 @@ esp_err_t Init()
     if (storage_available) {
         if (ctx.loaded_from_file) {
             topics = std::move(ctx.topics);
+            // Registries from before sections only hold Notes tags: seed the default Todo topics
+            // and Shopping categories for any section that has none yet.
+            std::array<bool, kSectionCount> section_empty = {};
+            for (int s = 0; s < kSectionCount; ++s) {
+                section_empty[static_cast<size_t>(s)] =
+                    std::none_of(topics.begin(), topics.end(), [&](const Topic& t) {
+                        return static_cast<int>(t.section) == s;
+                    });
+            }
+            const std::vector<Topic> defaults = BuildDefaultTopics();
+            for (const Topic& seed : defaults) {
+                if (seed.section != Section::kNotes &&
+                    section_empty[static_cast<size_t>(seed.section)]) {
+                    Topic topic = seed;
+                    topic.id = "s" + seed.id.substr(1);
+                    topics.push_back(std::move(topic));
+                    needs_seed_write = true;
+                }
+            }
         } else {
             topics = BuildDefaultTopics();
             needs_seed_write = true;
@@ -304,7 +344,7 @@ Snapshot GetSnapshot()
     return s_snapshot;
 }
 
-std::string Create(const std::string& name)
+std::string Create(const std::string& name, Section section)
 {
     const std::string trimmed = TrimWhitespace(name);
     if (trimmed.empty()) {
@@ -322,6 +362,7 @@ std::string Create(const std::string& name)
         Topic topic;
         topic.id = new_id;
         topic.name = trimmed;
+        topic.section = section;
         topic.created_unix_seconds = static_cast<int64_t>(std::time(nullptr));
         s_snapshot.topics.push_back(std::move(topic));
         topics_copy = s_snapshot.topics;
@@ -411,9 +452,9 @@ bool Delete(const std::string& id)
     return true;
 }
 
-std::string CreateSuggested(const std::string& name)
+std::string CreateSuggested(const std::string& name, Section section)
 {
-    const std::string id = Create(name);
+    const std::string id = Create(name, section);
     if (!id.empty()) {
         (void)SetState(id, true, 0);
     }

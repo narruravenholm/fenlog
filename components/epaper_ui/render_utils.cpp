@@ -176,6 +176,22 @@ bool ShouldDrawBlackForTone(int x, int y, uint8_t tone)
     return false;
 }
 
+int g_clip_top = 0;
+int g_clip_bottom = 1 << 20;
+
+ScopedVerticalClip::ScopedVerticalClip(int top, int bottom)
+    : previous_top_(g_clip_top), previous_bottom_(g_clip_bottom)
+{
+    g_clip_top = std::max(g_clip_top, top);
+    g_clip_bottom = std::min(g_clip_bottom, bottom);
+}
+
+ScopedVerticalClip::~ScopedVerticalClip()
+{
+    g_clip_top = previous_top_;
+    g_clip_bottom = previous_bottom_;
+}
+
 void DrawPortraitPixel(uint8_t* framebuffer,
                        int raw_width,
                        int raw_height,
@@ -185,7 +201,8 @@ void DrawPortraitPixel(uint8_t* framebuffer,
                        int y,
                        bool black)
 {
-    if (x < 0 || y < 0 || x >= portrait_width || y >= portrait_height) {
+    if (x < 0 || y < 0 || x >= portrait_width || y >= portrait_height || y < g_clip_top ||
+        y >= g_clip_bottom) {
         return;
     }
 

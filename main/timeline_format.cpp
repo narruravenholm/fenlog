@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <ctime>
 
+#include "feature_flags.h"
 #include "timezone_service.h"
 
 namespace timeline_format {
@@ -76,7 +77,8 @@ std::string FormatTimeLabel(bool time_valid, int64_t created_unix_seconds)
         std::tm local = {};
         localtime_r(&stamp, &local);
         char buffer[16] = {};
-        if (std::strftime(buffer, sizeof(buffer), "%I:%M %p", &local) > 0) {
+        const char* format = feature_flags::Get().clock_24h ? "%H:%M" : "%I:%M %p";
+        if (std::strftime(buffer, sizeof(buffer), format, &local) > 0) {
             std::string text = buffer;
             if (text.size() > 1 && text.front() == '0') {
                 text.erase(0, 1);

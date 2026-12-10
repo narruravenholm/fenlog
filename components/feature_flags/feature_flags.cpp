@@ -27,6 +27,9 @@ constexpr Key kKeys[] = {
     {"follow_up", &Flags::follow_up},
     {"books", &Flags::books},
     {"suggest_tags", &Flags::suggest_tags},
+    {"auto_topics", &Flags::auto_topics},
+    {"clock_24h", &Flags::clock_24h},
+    {"wifi_auto", &Flags::wifi_auto_switch},
     {"sounds", &Flags::sounds},
 };
 

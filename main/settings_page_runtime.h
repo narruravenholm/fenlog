@@ -37,10 +37,6 @@ bool ConsumePendingShowAbout();
 
 // Sounds row: flip Settings > Sounds (feature_flags) and repaint the hub.
 void ToggleSounds();
-// Features row: checkbox popup over the hub (design "Features"); Done saves the flags.
-bool ShowFeaturesModal();
-// Returns true if the Features popup was pending (so the app_shell submit chain stops here).
-bool HandleFeaturesSubmit(const std::vector<bool>& checked_items, int selected_index);
 
 }  // namespace settings_page_runtime
 

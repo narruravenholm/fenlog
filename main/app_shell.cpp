@@ -340,6 +340,38 @@ esp_err_t ShowSettingsAboutScreen(display_service::RefreshMode refresh_mode)
 // page_input_runtime's show_storage/show_todos/show_topics/show_about callbacks) -- deferred so
 // the screen change happens after input dispatch, not mid-dispatch, same reasoning as
 // ShowOnboardingFromSettingsIfRequested below.
+esp_err_t ShowSettingsScreen(display_service::RefreshMode refresh_mode);
+esp_err_t ShowNotesScreen(display_service::RefreshMode refresh_mode);
+esp_err_t ShowShoppingScreen(display_service::RefreshMode refresh_mode);
+esp_err_t ShowTodosScreen(display_service::RefreshMode refresh_mode);
+
+// Back gesture on the Topics page: return to Settings or the list whose tag button opened it.
+void HandleSettingsTopicsBackIfRequested()
+{
+    display_service::ScreenId screen = display_service::ScreenId::kSettings;
+    if (!settings_topics_page_runtime::ConsumePendingReturn(&screen)) {
+        return;
+    }
+    esp_err_t err = ESP_OK;
+    switch (screen) {
+        case display_service::ScreenId::kNotes:
+            err = ShowNotesScreen(display_service::RefreshMode::kPartial);
+            break;
+        case display_service::ScreenId::kShopping:
+            err = ShowShoppingScreen(display_service::RefreshMode::kPartial);
+            break;
+        case display_service::ScreenId::kTodos:
+            err = ShowTodosScreen(display_service::RefreshMode::kPartial);
+            break;
+        default:
+            err = ShowSettingsScreen(display_service::RefreshMode::kPartial);
+            break;
+    }
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(kTag, "Topics back failed: %s", esp_err_to_name(err));
+    }
+}
+
 void ShowSettingsSubPageIfRequested()
 {
     if (settings_page_runtime::ConsumePendingShowStorage()) {
@@ -357,6 +389,8 @@ void ShowSettingsSubPageIfRequested()
         return;
     }
     if (settings_page_runtime::ConsumePendingShowTopics()) {
+        settings_topics_page_runtime::SetEntry(SettingsTopicsPageCoordinator::kHub,
+                                               display_service::ScreenId::kSettings);
         const esp_err_t err = ShowSettingsTopicsScreen(display_service::RefreshMode::kPartial);
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show settings topics screen failed: %s", esp_err_to_name(err));
@@ -843,12 +877,6 @@ esp_err_t ShowWifiScreen(display_service::RefreshMode refresh_mode)
     if (wifi_err != ESP_OK && wifi_err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "WiFi page sync before show failed: %s", esp_err_to_name(wifi_err));
     }
-    // Kick off a scan on entry so the list fills with all nearby networks (not just
-    // the connected one, which is all the empty snapshot yields). The scan is async;
-    // when it completes wifi_service fires an event -> HandleWifiEvent -> the page
-    // re-syncs with the results. Safe to call unconditionally: StartNetworkScan is a
-    // no-op when WiFi is disabled or a scan is already running.
-    (void)wifi_service::StartNetworkScan();
     return display_service::SetCurrentScreen(display_service::ScreenId::kWifi, refresh_mode,
                                              "show_wifi_screen");
 }
@@ -987,12 +1015,20 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
             // only shows a toast, there is no underlying screen change, so return directly.
             SyncNow();
             return result;
-        case footer_runtime::FooterFocusItem::kTag:
-            // Notes / Shopping footer Tag: the topic list.
+        case footer_runtime::FooterFocusItem::kTag: {
+            // Notes / Shopping footer Tag: that section's topic list (design S97 / S96); back
+            // returns to the list.
             result.play_feedback = true;
             result.feedback_cue = app_interaction::FeedbackCue::kClick;
+            const display_service::ScreenId from = display_service::GetCurrentScreen();
+            const topic_service::Section section =
+                from == display_service::ScreenId::kShopping ? topic_service::Section::kShopping
+                : from == display_service::ScreenId::kTodos  ? topic_service::Section::kTodos
+                                                             : topic_service::Section::kNotes;
+            settings_topics_page_runtime::SetEntry(static_cast<int>(section), from);
             err = ShowSettingsTopicsScreen(display_service::RefreshMode::kPartial);
             break;
+        }
         case footer_runtime::FooterFocusItem::kFolder:
         case footer_runtime::FooterFocusItem::kMic:
         case footer_runtime::FooterFocusItem::kNone:
@@ -1257,6 +1293,7 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
         case recording_session_service::Phase::kAwaitingTagSelection: {
             time_page_runtime::ClearPendingSelectModal();
             settings_todos_page_runtime::ClearPendingSelectModal();
+            wifi_page_runtime::ClearPendingSelectModal();
             const esp_err_t err =
                 overlay_runtime::ShowSelectModal(BuildRecordingTagSelectModalState());
             FlushOverlayFeedback();
@@ -1660,6 +1697,8 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
                 overlay_result.select_modal_selected_index) &&
             !settings_todos_page_runtime::HandleSelectModalSubmit(
                 overlay_result.select_modal_selected_index) &&
+            !wifi_page_runtime::HandleSelectModalSubmit(
+                overlay_result.select_modal_selected_index) &&
             !settings_topics_page_runtime::HandleItemActionSelection(
                 overlay_result.select_modal_selected_index) &&
             !book_list_page_runtime::HandleItemActionSelection(
@@ -1667,10 +1706,7 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
             !notes_page_runtime::HandleTopicsSelectionSubmit(
                 overlay_result.select_modal_checked_items) &&
             !details_page_runtime::HandleTopicsSelectionSubmit(
-                overlay_result.select_modal_checked_items) &&
-            !settings_page_runtime::HandleFeaturesSubmit(
-                overlay_result.select_modal_checked_items,
-                overlay_result.select_modal_selected_index)) {
+                overlay_result.select_modal_checked_items)) {
             (void)recording_session_service::SubmitTagSelection(
                 overlay_result.select_modal_selected_index);
         }
@@ -1776,6 +1812,7 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         HandleFirstSetupSkipIfRequested();
         ShowOnboardingFromSettingsIfRequested();
         ShowSettingsSubPageIfRequested();
+        HandleSettingsTopicsBackIfRequested();
         ShowTopicEntriesScreenIfRequested();
         HandleTopicEntriesBackIfRequested();
         ShowTopicSummaryScreenIfRequested();
@@ -2177,6 +2214,7 @@ void InitWifiService()
         ESP_LOGW(kTag, "Wi-Fi service init failed: %s", esp_err_to_name(err));
         return;
     }
+    wifi_service::SetAutoReconnect(feature_flags::Get().wifi_auto_switch);
     wifi_service::Start();
 }
 

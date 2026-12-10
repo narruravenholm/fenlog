@@ -3,75 +3,37 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
-#include "epaper_ui/button.h"
 #include "epaper_ui/global_footer.h"
-#include "epaper_ui/menu_toggle.h"
-#include "epaper_ui/network_list.h"
-#include "epaper_ui/password_input.h"
+#include "epaper_ui/qr_code_view.h"
+#include "epaper_ui/settings_card_list.h"
 #include "epaper_ui/status_bar.h"
 
 namespace epaper_ui {
 
-enum class WifiPageItemId : uint8_t {
-    kNone = 0,
-    kWifiToggle,
-    kEnableApToggle,
-    kNetworkList,
-    kPasswordInput,
-    kPasswordVisibilityButton,
-    kScanButton,
-    kConnectButton,
-    kBack,
+// Settings > Network. Design S61 (WI-FI, SAVED, ACCESS POINT, SERVER cards) and its sub page
+// S61c "Network – no server" (AI features, Gemini key, what works with the key only, and a QR to
+// the server guide). `list` holds the cards; the two custom blocks of S61c are drawn here.
+struct WifiFeatureLine {
+    std::string text = {};
+    bool available = false;  // check mark; otherwise a dash, grey and struck through
+
+    bool operator==(const WifiFeatureLine& other) const = default;
 };
 
 struct WifiPageState {
     int navigation_focus_index = -1;
-    std::string title_text = "WiFi Setup";
-    // Moved here from the old flat Settings page -- this is now the "Network" section of the
-    // Settings hub.
-    MenuToggleState wifi_toggle = {};
-    MenuToggleState access_point_toggle = {};
-    NetworkListState network_list = {};
-    PasswordInputState password_input = {};
-    ButtonState scan_button = {};
-    ButtonState connect_button = {};
-    // Returns to the Settings hub -- this page is reached only from there now, not a footer icon.
-    ButtonState back = {};
+    std::string title_text = "Network";
+    SettingsCardListState list = {};
+    bool server_page = false;
+    std::vector<WifiFeatureLine> key_only_features = {};
+    QrCodeState guide_qr = {};
+    std::string guide_text = {};
 
     bool operator==(const WifiPageState& other) const = default;
 };
 
-UiRect WifiPageItemBounds(int portrait_width,
-                          int portrait_height,
-                          const WifiPageState& state,
-                          WifiPageItemId item);
-UiRect WifiPageItemVisualBounds(int portrait_width,
-                                int portrait_height,
-                                const WifiPageState& state,
-                                WifiPageItemId item);
-UiRect WifiPageNetworkRowBounds(int portrait_width,
-                                int portrait_height,
-                                const WifiPageState& state,
-                                int row_index);
-int WifiPageFirstVisibleNetworkRow(int portrait_width,
-                                   int portrait_height,
-                                   const WifiPageState& state);
-bool HitTestWifiPageItem(int portrait_width,
-                         int portrait_height,
-                         const WifiPageState& state,
-                         int x,
-                         int y,
-                         WifiPageItemId* item);
-bool HitTestWifiPageNetworkRow(int portrait_width,
-                               int portrait_height,
-                               const WifiPageState& state,
-                               int x,
-                               int y,
-                               int* row_index);
-int WifiPageVisibleNetworkRowCapacity(int portrait_width,
-                                      int portrait_height,
-                                      const WifiPageState& state);
 void DrawWifiPage(uint8_t* framebuffer,
                   int raw_width,
                   int raw_height,

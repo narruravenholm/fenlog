@@ -11,6 +11,17 @@ ActivateResult HandlePrimaryActivate(const SettingsAboutPageCoordinator& coordin
 {
     ActivateResult result = {};
 
+    if (coordinator.changelog_open()) {
+        // The changelog has no controls; the back gesture leaves it.
+        result.handled = true;
+        return result;
+    }
+    if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsAboutChangelogButton)) {
+        result.handled = true;
+        result.play_activate_cue = true;
+        result.intent = ActivateIntent::kOpenChangelog;
+        return result;
+    }
     if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsAboutBackButton)) {
         // Returns to the Settings hub -- this page is only ever reached from there, so there's
         // no other source to track.
@@ -40,6 +51,11 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
         case ActivateIntent::kShowSettings:
             if (callbacks.show_settings) {
                 callbacks.show_settings();
+            }
+            break;
+        case ActivateIntent::kOpenChangelog:
+            if (callbacks.open_changelog) {
+                callbacks.open_changelog();
             }
             break;
         case ActivateIntent::kNone:

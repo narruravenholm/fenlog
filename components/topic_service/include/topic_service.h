@@ -12,9 +12,14 @@ namespace topic_service {
 // A user-defined categorization label, orthogonal to RecordingMetadata::tag (Note/Idea/Task).
 // Entries reference a topic by `id`, never by `name` -- see topic_service.cpp for why (renaming
 // or deleting a topic must never require rewriting every recording sidecar that references it).
+// Which list a topic belongs to (design S67): Notes tags, Todo topics, Shopping categories.
+enum class Section : uint8_t { kNotes = 0, kTodos = 1, kShopping = 2 };
+inline constexpr int kSectionCount = 3;
+
 struct Topic {
     std::string id = {};
     std::string name = {};
+    Section section = Section::kNotes;
     int64_t created_unix_seconds = 0;
     // Added by the AI and not confirmed yet (design "SUGGESTED BY THE AI").
     bool suggested = false;
@@ -47,7 +52,7 @@ Snapshot GetSnapshot();
 // Creates a new topic and persists the registry immediately. Returns the new topic's id, or an
 // empty string on failure (storage unavailable, empty name). Runs SD I/O on the caller's task;
 // call from a non-UI task.
-std::string Create(const std::string& name);
+std::string Create(const std::string& name, Section section = Section::kNotes);
 // Renames an existing topic in place -- referencing recordings need no changes, since they store
 // the topic id, not its name. Returns false if the id isn't found or storage is unavailable.
 bool Rename(const std::string& id, const std::string& name);
@@ -57,7 +62,7 @@ bool Rename(const std::string& id, const std::string& name);
 bool Delete(const std::string& id);
 
 // Creates a topic marked as an AI suggestion. Returns its id, or "" on failure.
-std::string CreateSuggested(const std::string& name);
+std::string CreateSuggested(const std::string& name, Section section = Section::kNotes);
 // Updates the suggested / pending-delete state of one topic and persists the registry.
 bool SetState(const std::string& id, bool suggested, int64_t pending_delete_since);
 // Deletes every topic whose pending delete started at least kPendingDeleteSeconds before

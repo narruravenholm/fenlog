@@ -39,6 +39,18 @@ std::vector<std::string> WrapTextToWidth(design::TypographyRole role,
 std::string FitLabelText(design::TypographyRole role, const std::string& text, int max_width);
 int CenterOffset(int container_size, int item_size);
 bool ShouldDrawBlackForTone(int x, int y, uint8_t tone);
+// Vertical clip for scrolled page content: while one is active, every DrawPortraitPixel outside
+// [top, bottom) is skipped. Rendering runs on one task, so a plain global is enough.
+class ScopedVerticalClip {
+public:
+    ScopedVerticalClip(int top, int bottom);
+    ~ScopedVerticalClip();
+
+private:
+    int previous_top_;
+    int previous_bottom_;
+};
+
 void DrawPortraitPixel(uint8_t* framebuffer,
                        int raw_width,
                        int raw_height,

@@ -1,63 +1,29 @@
 #ifndef EPAPER_UI_TIME_PAGE_H_
 #define EPAPER_UI_TIME_PAGE_H_
 
+#include <array>
 #include <cstdint>
 #include <string>
 
-#include "epaper_ui/button.h"
 #include "epaper_ui/global_footer.h"
-#include "epaper_ui/select_input.h"
+#include "epaper_ui/settings_card_list.h"
 #include "epaper_ui/status_bar.h"
-#include "epaper_ui/text_input.h"
-#include "epaper_ui/time_input.h"
 
 namespace epaper_ui {
 
-enum class TimePageItemId : uint8_t {
-    kNone = 0,
-    kTimezone,
-    kHour,
-    kMinute,
-    kMeridiem,
-    kMonth,
-    kDay,
-    kYear,
-    kSave,
-    kBack,
-};
-
+// Settings > Time (design S63): CLOCK and TIME SOURCE cards, a MANUAL TIME block with five boxes
+// (hh mm : dd mm yyyy), a Save button and a grey note. `list` holds all sections; the manual time
+// block is its custom section, drawn here.
 struct TimePageState {
     int navigation_focus_index = -1;
-    std::string title_text = "Time setting";
-    std::string manual_heading_text = "Set manual time";
-    SelectInputState timezone = {};
-    TimeInputState hour = {};
-    TimeInputState minute = {};
-    ButtonState meridiem = {};
-    TimeInputState month = {};
-    TimeInputState day = {};
-    TimeInputState year = {};
-    ButtonState save = {};
-    // Returns to the Settings hub -- this page is reached only from there now, not a footer icon.
-    ButtonState back = {};
+    std::string title_text = "Time";
+    SettingsCardListState list = {};
+    std::array<std::string, 5> fields = {};  // hh, mm, dd, mm, yyyy
+    int focused_field = -1;                   // 0..4, -1 = none
 
     bool operator==(const TimePageState& other) const = default;
 };
 
-UiRect TimePageItemBounds(int portrait_width,
-                          int portrait_height,
-                          const TimePageState& state,
-                          TimePageItemId item);
-UiRect TimePageItemVisualBounds(int portrait_width,
-                                int portrait_height,
-                                const TimePageState& state,
-                                TimePageItemId item);
-bool HitTestTimePageItem(int portrait_width,
-                         int portrait_height,
-                         const TimePageState& state,
-                         int x,
-                         int y,
-                         TimePageItemId* item);
 void DrawTimePage(uint8_t* framebuffer,
                   int raw_width,
                   int raw_height,

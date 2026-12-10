@@ -99,6 +99,9 @@ bool s_reconnecting = false;
 // association; see kMaxReconnectAttempts.
 int s_reconnect_attempts = 0;
 bool s_reconnect_suspended = false;
+// Settings > Network > "Switch automatically". Off: a dropped link stays down until the user
+// asks (Sync on Home, a scan or a connect).
+bool s_auto_reconnect = true;
 bool s_persist_active_credentials_on_success = false;
 bool s_clear_saved_credentials_on_disconnect = true;
 int s_rssi = 0;
@@ -1569,7 +1572,7 @@ void HandleWifiEvent(int32_t event_id, void* event_data)
                 s_ip_address.clear();
                 s_rssi = 0;
                 const Credentials credentials = ResolveStationCredentialsLocked();
-                const bool eligible = s_wifi_enabled && credentials.valid() &&
+                const bool eligible = s_wifi_enabled && s_auto_reconnect && credentials.valid() &&
                                       !s_reconnecting && !s_reconnect_suspended;
                 if (eligible && s_reconnect_attempts >= kMaxReconnectAttempts) {
                     // Out of range the AP is simply not there, so retrying forever only
@@ -1744,6 +1747,13 @@ void SetPortalRouteRegistrar(PortalRouteRegistrar registrar, void* context)
     std::lock_guard<std::mutex> lock(s_state_mutex);
     s_portal_registrar = registrar;
     s_portal_registrar_context = context;
+}
+
+void SetAutoReconnect(bool enabled)
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    s_auto_reconnect = enabled;
+    s_reconnect_attempts = 0;
 }
 
 void SetWifiEnabled(bool enabled)

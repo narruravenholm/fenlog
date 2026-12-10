@@ -127,6 +127,31 @@ settings_about_page_interactions::ActivateResult ActivateFocusedItem()
     return settings_about_page_interactions::HandlePrimaryActivate(s_coordinator);
 }
 
+void OpenChangelog()
+{
+    bool opened = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        opened = s_coordinator.OpenChangelog();
+    }
+    if (opened) {
+        (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+    }
+}
+
+bool HandleBack()
+{
+    bool closed = false;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        closed = s_coordinator.CloseChangelog();
+    }
+    if (closed) {
+        (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
+    }
+    return closed;
+}
+
 footer_runtime::ProjectionState BuildFooterProjectionState()
 {
     std::lock_guard<std::mutex> lock(s_mutex);

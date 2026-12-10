@@ -4,73 +4,70 @@
 #include <string>
 #include <vector>
 
-#include "epaper_ui/password_input.h"
 #include "epaper_ui/wifi_page.h"
 #include "page_navigation/navigation_model.h"
 #include "page_navigation/roving_focus.h"
 #include "wifi_service.h"
 
+// Settings > Network (design S61), its "no server" sub page (S61c) and Settings > Sync in its
+// no-server state (S80b, everything greyed). Rows in focus order.
+enum class NetworkRow : int {
+    // S61
+    kWifi = 0,
+    kAutoSwitch,
+    kSavedNetwork,
+    kAddNetwork,
+    kAccessPoint,
+    kAccessPointName,
+    kServer,
+    // S61c
+    kGeminiOnly,
+    kConnectServer,
+    kGeminiKey,
+    kChangeKey,
+    kNone,
+};
+
+enum class NetworkPage : uint8_t { kNetwork = 0, kServer, kSync };
+
+struct NetworkValues {
+    wifi_service::UiState wifi = {};
+    bool auto_switch = true;
+    bool gemini_key_set = false;
+    std::string gemini_key_last4 = {};
+};
+
 class WifiPageCoordinator {
 public:
     WifiPageCoordinator();
 
-    void RefreshFromService(const wifi_service::UiState& ui_state,
-                            const wifi_service::ScanSnapshot& scan_snapshot);
+    void Refresh(const NetworkValues& values);
     void Show();
     bool MoveFocus(int delta);
-    bool MoveFocusByPage(int delta, int page_size);
     bool SetFocusIndex(int index);
-    bool EnterNetworkList();
-    bool ExitNetworkList();
-    bool FocusNetworkRow(int index);
-    bool SelectNetworkRow(int index);
-    bool TogglePasswordVisibility();
     bool IsRoleFocused(page_navigation::NavigationItemRole role) const;
-    bool IsPasswordInputFocused() const;
-    void ResetTransientState();
+    NetworkRow FocusedRow() const;
+
+    // S61 <-> S61c, and the Sync page. Returns false when already there.
+    bool OpenServerPage();
+    bool CloseServerPage();
+    bool OpenSyncPage();
+    NetworkPage page() const { return page_; }
 
     epaper_ui::WifiPageState BuildState() const;
 
-    epaper_ui::PasswordInputState& password_input_state();
-    const epaper_ui::PasswordInputState& password_input_state() const;
-    bool network_list_active() const;
-    bool HasNetworks() const;
-    int FocusedNetworkIndex() const;
-    int SelectedNetworkIndex() const;
-    std::string SelectedNetworkSsid() const;
-    bool SelectedNetworkIsCurrent() const;
-    bool CommitFocusedNetworkSelection();
     const page_navigation::NavigationModel& navigation_model() const { return navigation_model_; }
     const page_navigation::RovingFocus& focus() const { return focus_; }
 
 private:
-    struct NetworkEntry {
-        std::string ssid = {};
-        bool current_network = false;
-        bool private_network = false;
-        epaper_ui::NetworkSignalStrength signal_strength =
-            epaper_ui::NetworkSignalStrength::kStrong;
-    };
+    void RebuildRows();
 
-    static epaper_ui::ToggleVisualState BuildToggleState(bool enabled, bool focused);
-    void InitializePasswordInput();
-    int NetworkCount() const;
-
+    NetworkValues values_ = {};
+    NetworkPage page_ = NetworkPage::kNetwork;
+    std::vector<NetworkRow> rows_ = {};
     page_navigation::NavigationModel navigation_model_ =
-        page_navigation::BuildWifiPageNavigationModel();
+        page_navigation::BuildWifiPageNavigationModel(0);
     page_navigation::RovingFocus focus_{navigation_model_.item_count, 0};
-    page_navigation::RovingFocus network_focus_{0, 0};
-    epaper_ui::NetworkListStatus network_status_ = epaper_ui::NetworkListStatus::kIdle;
-    std::vector<NetworkEntry> networks_ = {};
-    bool network_list_active_ = false;
-    bool network_list_focus_ring_visible_ = true;
-    int selected_network_index_ = epaper_ui::kNetworkListNoSelection;
-    epaper_ui::PasswordInputState password_input_state_ = {};
-    // Moved here from the old flat Settings page -- reflects wifi_service state, set by
-    // RefreshFromService; toggling itself happens via direct wifi_service calls in the
-    // interactions/runtime layer, not the coordinator (same split Settings used).
-    bool wifi_enabled_ = true;
-    bool access_point_mode_ = false;
 };
 
 #endif  // WIFI_PAGE_COORDINATOR_H_

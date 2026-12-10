@@ -86,7 +86,19 @@ bool DashboardPageCoordinator::SetDueBanner(const epaper_ui::DashboardDueBannerS
     if (due_banner_ == banner) {
         return false;
     }
+    const bool newly_due = banner.visible && !due_banner_.visible;
     due_banner_ = banner;
+    if (newly_due) {
+        // Design S91: a due alarm puts the focus on the Todos row, one click from the list.
+        for (int i = 0; i < navigation_model_.item_count; ++i) {
+            const page_navigation::NavigationItemDescriptor* item = navigation_model_.ItemAt(i);
+            if (item != nullptr && item->section == NavigationItemSection::kDashboardPageMenu &&
+                item->item_index == 1) {
+                (void)focus_.SetIndex(i);
+                break;
+            }
+        }
+    }
     return true;
 }
 

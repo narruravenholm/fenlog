@@ -73,15 +73,11 @@ enum class NavigationItemRole : uint8_t {
     kSettingsMenuFeatures,
     kSettingsMenuSync,
     kSettingsManualOnboardingButton,
-    kWifiPageWifiToggle,
-    kWifiPageEnableApToggle,
-    kWifiPageNetworkList,
-    kWifiPagePasswordInput,
-    kWifiPagePasswordVisibilityButton,
-    kWifiPageScanButton,
-    kWifiPageConnectButton,
-    kWifiPageBackButton,
+    kWifiPageRow,
+    kTimePageClock24,
     kTimePageTimezone,
+    kTimePageInternet,
+    kTimePageLastSet,
     kTimePageHour,
     kTimePageMinute,
     kTimePageMeridiem,
@@ -95,9 +91,12 @@ enum class NavigationItemRole : uint8_t {
     kSettingsStorageBackButton,
     kSettingsTodosArchiveAfterInput,
     kSettingsTodosBackButton,
+    // Settings > Features (design S69): one item per card row, item_index = row.
+    kSettingsTodosRow,
     kSettingsTopicsTopicRow,
     kSettingsTopicsNewTopicButton,
     kSettingsTopicsBackButton,
+    kSettingsAboutChangelogButton,
     kSettingsAboutBackButton,
     kDashboardMenuItem,
     kTopicsBrowseTopicRow,
@@ -140,10 +139,10 @@ struct NavigationModel {
 };
 
 NavigationModel BuildSettingsPageNavigationModel();
-NavigationModel BuildWifiPageNavigationModel();
+NavigationModel BuildWifiPageNavigationModel(int row_count);
 NavigationModel BuildTimePageNavigationModel();
 NavigationModel BuildSettingsStoragePageNavigationModel();
-NavigationModel BuildSettingsTodosPageNavigationModel();
+NavigationModel BuildSettingsTodosPageNavigationModel(int row_count);
 NavigationModel BuildSettingsTopicsPageNavigationModel(int topic_count);
 NavigationModel BuildSettingsAboutPageNavigationModel();
 // hidden_mask: bit per dashboard menu slot that Settings > Features switched off.

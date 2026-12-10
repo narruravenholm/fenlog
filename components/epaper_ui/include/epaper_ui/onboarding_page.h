@@ -32,7 +32,9 @@ struct OnboardingAsideState {
     QrCodeState qr = {};
     const EmbeddedImageAsset* icon = nullptr;
     std::string title = {};
-    std::string detail = {};
+    std::string subtitle = {};     // grey, right under the title
+    std::string detail = {};       // black
+    std::string detail_note = {};  // grey, after the detail
 
     bool operator==(const OnboardingAsideState& other) const = default;
 };

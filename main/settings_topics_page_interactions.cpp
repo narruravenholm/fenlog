@@ -14,7 +14,9 @@ ActivateResult HandlePrimaryActivate(const SettingsTopicsPageCoordinator& coordi
     if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsTopicsTopicRow)) {
         result.handled = true;
         result.play_activate_cue = true;
-        result.intent = ActivateIntent::kOpenTopicActions;
+        result.intent = coordinator.section() == SettingsTopicsPageCoordinator::kHub
+                            ? ActivateIntent::kOpenSection
+                            : ActivateIntent::kOpenTopicActions;
         return result;
     }
     if (coordinator.IsRoleFocused(NavigationItemRole::kSettingsTopicsNewTopicButton)) {
@@ -57,6 +59,11 @@ void ApplyPrimaryActivateResult(const ActivateResult& result, const ActivateCall
         case ActivateIntent::kOpenTopicActions:
             if (callbacks.open_topic_actions) {
                 callbacks.open_topic_actions();
+            }
+            break;
+        case ActivateIntent::kOpenSection:
+            if (callbacks.open_section) {
+                callbacks.open_section();
             }
             break;
         case ActivateIntent::kNewTopic:

@@ -43,12 +43,13 @@ public:
     void SetMonth(const std::string& value);
     void SetDay(const std::string& value);
     void SetYear(const std::string& value);
-    void ToggleMeridiem();
     // Clears the "user edited" guard after a save so later service syncs (e.g. an async NTP
     // result) reload the page instead of preserving the now-committed edits.
     void MarkSaved();
 
+    // Timezone always; the manual date/time only when "Set from internet" is off.
     timezone_service::SettingsPatch BuildSettingsPatch() const;
+    bool internet_enabled() const { return internet_enabled_; }
 
     const page_navigation::NavigationModel& navigation_model() const { return navigation_model_; }
     const page_navigation::RovingFocus& focus() const { return focus_; }
@@ -63,9 +64,10 @@ private:
     std::vector<timezone_service::TimezoneInfo> timezones_ = {};
     std::string timezone_name_ = {};
     std::string timezone_description_ = {};
-    std::string hour_ = {};    // "01".."12"
+    std::string hour_ = {};    // "00".."23"
     std::string minute_ = {};  // "00".."59"
-    bool meridiem_pm_ = false;
+    bool internet_enabled_ = false;
+    uint32_t last_sync_epoch_ = 0;
     std::string month_ = {};   // "01".."12"
     std::string day_ = {};     // "01".."31"
     std::string year_ = {};    // "YYYY"

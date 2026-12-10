@@ -17,13 +17,17 @@ esp_err_t UpdateDisplayStateAndRequestRefresh(
     display_service::RefreshMode refresh_mode = display_service::RefreshMode::kPartial);
 esp_err_t UpdateDisplayStateAndRequestRefresh(
     const display_service::RefreshRequest& refresh_request);
-esp_err_t ShowPasswordKeyboard();
-page_actions::FocusMoveOutcome MoveFocus(int delta, bool page_jump = false);
-bool EnterNetworkList();
-bool CommitNetworkListSelectionAndExit();
-bool ExitNetworkListWithoutSelection();
+page_actions::FocusMoveOutcome MoveFocus(int delta);
 wifi_page_interactions::ActivateResult ActivateFocusedItem();
-wifi_page_interactions::SecondaryActivateResult SecondaryActivateFocusedItem();
+// Runs a Network row (toggle, picker, sub page, key entry).
+void ActivateRow(NetworkRow row);
+// Settings > Sync: the next show of this screen opens the Sync view (design S80b).
+void RequestSyncPage();
+// Back gesture: leaves the "no server" sub page. False on Network or Sync (back to Settings).
+bool HandleBack();
+// "Add network" picker submit. False when the picker was not ours.
+bool HandleSelectModalSubmit(int selected_index);
+void ClearPendingSelectModal();
 
 footer_runtime::ProjectionState BuildFooterProjectionState();
 page_actions::FocusUpdateOutcome FocusFooterItem(footer_runtime::FooterFocusItem item);

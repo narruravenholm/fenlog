@@ -6,25 +6,23 @@ namespace epaper_font {
 
 namespace {
 
-char NormalizeGlyphChar(char ch) {
-    unsigned char value = static_cast<unsigned char>(ch);
-    if (value < 32 || value > 126) {
+unsigned char NormalizeGlyphChar(const BitmapFont& font, char ch) {
+    const unsigned char value = static_cast<unsigned char>(ch);
+    if (value < 32 || value == 127 || value > font.last_char) {
         return '?';
     }
-    return static_cast<char>(value);
+    return value;
 }
 
 }  // namespace
 
 const GlyphBitmap* FindGlyph(const BitmapFont& font, char ch) {
-    const char normalized = NormalizeGlyphChar(ch);
-    if (normalized < static_cast<char>(font.first_char) ||
-        normalized > static_cast<char>(font.last_char)) {
+    const unsigned char normalized = NormalizeGlyphChar(font, ch);
+    if (normalized < font.first_char || normalized > font.last_char) {
         return nullptr;
     }
 
-    const size_t index = static_cast<size_t>(
-        static_cast<unsigned char>(normalized) - font.first_char);
+    const size_t index = static_cast<size_t>(normalized - font.first_char);
     return &font.glyphs[index];
 }
 

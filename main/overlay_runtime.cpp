@@ -71,7 +71,7 @@ epaper_ui::CardModalState BuildCardModalState(CardModalPurpose purpose)
     state.visible = true;
     switch (purpose) {
         case CardModalPurpose::kShutdownConfirm:
-            state.title_text = "Shut down?";
+            state.title_text = "Shut down device?";
             state.body_text = "Your device will power off. Do you want to continue?";
             state.action_labels = {"Cancel", "Shut down"};
             break;
@@ -697,6 +697,9 @@ esp_err_t ShowSelectModal(const epaper_ui::SelectModalState& state)
         const OverlayRefreshSnapshot before = CaptureOverlayRefreshSnapshotLocked();
         s_select_modal_state = state;
         s_select_modal_state.visible = true;
+        // Long note text (design S22c): the text box takes the focus first.
+        s_select_modal_state.body_focused = epaper_ui::SelectModalHasLongBody(s_select_modal_state);
+        s_select_modal_state.body_scroll = 0;
         const int item_count = static_cast<int>(s_select_modal_state.items.size());
         s_select_modal_focus.Configure(s_select_modal_state.items.size(),
                                        NormalizeSelectModalIndex(s_select_modal_state.selected_index,
@@ -964,7 +967,31 @@ bool MoveFocus(int delta)
                 return false;
             }
 
-            if (s_select_modal_focus.Move(delta > 0 ? 1 : -1)) {
+            epaper_ui::SelectModalState& modal = s_select_modal_state;
+            const bool long_body = epaper_ui::SelectModalHasLongBody(modal);
+            if (long_body && modal.body_focused) {
+                // Scroll the text box; past its end the focus drops onto the first action.
+                const int max_scroll = epaper_ui::SelectModalBodyMaxScroll(modal);
+                if (delta > 0 && modal.body_scroll >= max_scroll) {
+                    modal.body_focused = false;
+                    (void)s_select_modal_focus.SetIndex(0);
+                    SyncSelectModalStateFromFocusLocked();
+                } else if (delta > 0) {
+                    ++modal.body_scroll;
+                } else if (modal.body_scroll > 0) {
+                    --modal.body_scroll;
+                } else {
+                    return false;
+                }
+                refresh_policy =
+                    DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
+                changed = true;
+            } else if (long_body && delta < 0 && s_select_modal_focus.index() <= 0) {
+                modal.body_focused = true;
+                refresh_policy =
+                    DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
+                changed = true;
+            } else if (s_select_modal_focus.Move(delta > 0 ? 1 : -1)) {
                 SyncSelectModalStateFromFocusLocked();
                 refresh_policy =
                     DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
@@ -1213,6 +1240,11 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
             result.consumed = true;
             switch (event.event) {
                 case button_service::ButtonEvent::kSingleClick:
+                    if (button_service::IsSelectButton(event.button) &&
+                        s_select_modal_state.body_focused) {
+                        // The text box has no action; Down moves on to the actions.
+                        break;
+                    }
                     if (button_service::IsSelectButton(event.button)) {
                         const int index = CurrentSelectModalIndexLocked();
                         const bool toggle_in_place =

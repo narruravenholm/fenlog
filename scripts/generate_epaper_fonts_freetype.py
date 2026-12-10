@@ -25,11 +25,21 @@ import freetype
 
 ASCII_FIRST = 32
 ASCII_LAST = 126
+# Design symbols past ASCII, in private slots after DEL (127 stays empty). Keep in sync with
+# font_renderer_detail::NormalizeText in font_renderer.h.
+EXTRA_GLYPHS = {
+    0x80: "→",  # right arrow
+    0x81: "–",  # en dash
+    0x82: "—",  # em dash
+    0x83: "•",  # bullet
+    0x84: "✓",  # check mark
+}
+LAST_CHAR = max(EXTRA_GLYPHS)
 ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_SPECS = [
     f"fonts/Inter_18pt-{weight}.ttf:kInter{size}{weight}:{size}"
-    for size in (14, 16, 18, 21)
+    for size in (14, 16, 17, 18, 21)
     for weight in ("SemiBold", "Bold", "Black")
 ]
 
@@ -76,8 +86,12 @@ def render_font(spec: FontSpec) -> list[str]:
 
     bitmaps: list[int] = []
     glyph_lines: list[str] = []
-    for code in range(ASCII_FIRST, ASCII_LAST + 1):
-        face.load_char(chr(code), freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO)
+    for code in range(ASCII_FIRST, LAST_CHAR + 1):
+        char = EXTRA_GLYPHS.get(code, chr(code))
+        if code > ASCII_LAST and (code not in EXTRA_GLYPHS or face.get_char_index(char) == 0):
+            glyph_lines.append("    {     0,    0,   0,   0,    0,    0,   0 },")
+            continue
+        face.load_char(char, freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO)
         glyph = face.glyph
         bmp = glyph.bitmap
         width, height = bmp.width, bmp.rows
@@ -120,7 +134,7 @@ def render_font(spec: FontSpec) -> list[str]:
         f"const epaper_font::BitmapFont {spec.symbol} = {{",
         f'    "{spec.symbol}",',
         f"    {ASCII_FIRST},",
-        f"    {ASCII_LAST},",
+        f"    {LAST_CHAR},",
         f"    {line_height},",
         f"    {ascent},",
         f"    {spec.symbol}_glyphs,",

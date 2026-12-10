@@ -17,10 +17,11 @@ constexpr int kBodyLineGap = design::spacing::k4;
 constexpr int kBodyImageGap = design::spacing::k24;
 constexpr int kMargin = design::spacing::k16;
 constexpr int kAsideGap = design::spacing::k16;
+constexpr int kAsideTextGap = 12;  // design S02-5/6: text 12 px right of the QR / tile
 constexpr int kAsideQrSize = 104;
 constexpr int kAsideTileSize = 52;
-constexpr auto kAsideTitleRole = design::TypographyRole::kLabelSmallBlack;
-constexpr auto kAsideDetailRole = design::TypographyRole::kLabelSmall;
+constexpr auto kAsideTitleRole = design::TypographyRole::kText21Bold;
+constexpr auto kAsideDetailRole = design::TypographyRole::kText17;
 
 struct Canvas {
     uint8_t* fb;
@@ -70,14 +71,22 @@ int DrawAside(const Canvas& c, int y, const OnboardingAsideState& aside, int con
                               y + (left_size - aside.icon->height) / 2, aside.icon,
                               design::color::kWhite);
     }
-    const int text_x = kMargin + left_size + (left_size > 0 ? kAsideGap : 0);
+    const int text_x = kMargin + left_size + (left_size > 0 ? kAsideTextGap : 0);
     const int text_width = std::max(0, kMargin + content_width - text_x);
     int text_y = y;
     if (!aside.title.empty()) {
         text_y = DrawParagraph(c, text_x, text_y, text_width, aside.title, kAsideTitleRole);
     }
+    if (!aside.subtitle.empty()) {
+        text_y = DrawParagraph(c, text_x, text_y, text_width, aside.subtitle, kAsideDetailRole,
+                               design::color::kTextSecondary) +
+                 8;
+    }
     if (!aside.detail.empty()) {
-        text_y = DrawParagraph(c, text_x, text_y, text_width, aside.detail, kAsideDetailRole,
+        text_y = DrawParagraph(c, text_x, text_y, text_width, aside.detail, kAsideDetailRole);
+    }
+    if (!aside.detail_note.empty()) {
+        text_y = DrawParagraph(c, text_x, text_y, text_width, aside.detail_note, kAsideDetailRole,
                                design::color::kTextSecondary);
     }
     return std::max(y + left_size, text_y);
@@ -85,26 +94,29 @@ int DrawAside(const Canvas& c, int y, const OnboardingAsideState& aside, int con
 
 void DrawStepBadge(const Canvas& c, int y, const char* number, const std::string& label)
 {
+    // Design S00: round 30 px badge, 20/900 number, 21/700 label at x 58.
     constexpr int kBadge = 30;
-    c.Fill({kMargin, y, kBadge, kBadge}, design::color::kBlack);
-    const auto role = design::TypographyRole::kLabelSmallBlack;
-    c.Text(kMargin + (kBadge - MeasureText(role, number)) / 2, y + (kBadge - LineHeight(role)) / 2,
-           number, role, design::color::kWhite);
-    c.Text(kMargin + kBadge + 12, y + (kBadge - LineHeight(design::TypographyRole::kLabelSmallBold)) / 2,
-           label, design::TypographyRole::kLabelSmallBold);
+    FillRoundedPortraitRect(c.fb, c.rw, c.rh, c.pw, c.ph, {kMargin, y, kBadge, kBadge}, kBadge / 2,
+                            design::color::kBlack);
+    const auto role = design::TypographyRole::kText21Black;
+    c.Text(kMargin + (kBadge - MeasureText(role, number)) / 2, y + 2, number, role,
+           design::color::kWhite);
+    c.Text(58, y + 1, label, design::TypographyRole::kText21Bold);
 }
 
 // "Set up Fenlog": design S00 (positions from the board, 480x800 portrait).
 void DrawFirstSetup(const Canvas& c, const FirstSetupState& setup)
 {
     const int width = c.pw - (2 * kMargin);
+    const auto grey = design::TypographyRole::kText17;
     c.Text(kMargin, 40, "Set up Fenlog", design::TypographyRole::kHeadingH1);
-    c.Text(kMargin, 92, "Nothing configured yet.", design::TypographyRole::kLabelSmall,
+    c.Text(kMargin, 92, "Nothing configured yet.", design::TypographyRole::kText18,
            design::color::kTextSecondary);
 
     DrawStepBadge(c, 152, "1", "Join this Wi-Fi on your phone");
     const UiRect card = {kMargin, 192, width, 236};
-    c.Border(card, 2);
+    DrawRoundedPortraitBorder(c.fb, c.rw, c.rh, c.pw, c.ph, card, design::layout::kCornerRadius, 2,
+                              design::color::kBlack);
     DrawQrCode(c.fb, c.rw, c.rh, c.pw, c.ph, {card.x + 12, card.y + 12, 212, 212}, setup.wifi_qr);
     const int info_x = card.x + 236;
     const int info_w = card.right() - 12 - info_x;
@@ -112,35 +124,36 @@ void DrawFirstSetup(const Canvas& c, const FirstSetupState& setup)
                                              setup.ap_ssid, info_w),
            design::TypographyRole::kLabelSmallBlack);
     int y = card.y + 56;
-    y = DrawParagraph(c, info_x, y, info_w, "no password", design::TypographyRole::kLabelSmall,
-                      design::color::kTextSecondary);
-    DrawParagraph(c, info_x, y + 8, info_w, "Scan with the camera to join.",
-                  design::TypographyRole::kLabelSmall, design::color::kTextSecondary);
+    y = DrawParagraph(c, info_x, y, info_w, "no password", grey, design::color::kTextSecondary);
+    DrawParagraph(c, info_x, y + LineHeight(grey), info_w, "Scan with the camera to join.", grey,
+                  design::color::kTextSecondary);
 
     DrawStepBadge(c, 448, "2", "Open in the browser");
     const UiRect address = {kMargin, 488, width, 60};
-    c.Fill(address, design::color::kBlack);
+    FillRoundedPortraitRect(c.fb, c.rw, c.rh, c.pw, c.ph, address, design::layout::kCornerRadius,
+                            design::color::kBlack);
     const auto address_role = design::TypographyRole::kLabelMediumBlack;
     c.Text(address.x + (address.width - MeasureText(address_role, setup.primary_address)) / 2,
-           address.y + (address.height - LineHeight(address_role)) / 2, setup.primary_address,
-           address_role, design::color::kWhite);
+           address.y + 14, setup.primary_address, address_role, design::color::kWhite);
     if (!setup.fallback_address.empty()) {
         const std::string fallback = "or  " + setup.fallback_address;
-        c.Text(kMargin + (width - MeasureText(design::TypographyRole::kLabelSmall, fallback)) / 2,
-               556, fallback, design::TypographyRole::kLabelSmall, design::color::kTextSecondary);
+        c.Text(kMargin + (width - MeasureText(grey, fallback)) / 2, 556, fallback, grey,
+               design::color::kTextSecondary);
     }
 
     DrawStepBadge(c, 594, "3", "Add Wi-Fi, server, time zone");
-    c.Text(kMargin, 632, "Fenlog restarts and opens Home.", design::TypographyRole::kLabelSmall,
-           design::color::kTextSecondary);
+    c.Text(kMargin, 632, "Fenlog restarts and opens Home.", grey, design::color::kTextSecondary);
 
-    // Status dot (the font is ASCII-only, so the bullet is drawn).
-    const auto status_role = design::TypographyRole::kLabelSmallBold;
+    // Status line, centred: a drawn dot (the font has no large bullet) and the text.
+    const auto status_role = design::TypographyRole::kText18Bold;
     constexpr int kDot = 10;
+    constexpr int kDotGap = 12;
+    const int text_w = MeasureText(status_role, setup.status_text);
+    const int start_x = kMargin + (width - (kDot + kDotGap + text_w)) / 2;
     FillRoundedPortraitRect(c.fb, c.rw, c.rh, c.pw, c.ph,
-                            {kMargin, 700 + (LineHeight(status_role) - kDot) / 2, kDot, kDot}, kDot / 2,
-                            design::color::kBlack);
-    c.Text(kMargin + kDot + 10, 700, setup.status_text, status_role);
+                            {start_x, 700 + (LineHeight(status_role) - kDot) / 2, kDot, kDot},
+                            kDot / 2, design::color::kBlack);
+    c.Text(start_x + kDot + kDotGap, 700, setup.status_text, status_role);
 }
 
 CarouselStyle Style()

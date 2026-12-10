@@ -43,6 +43,14 @@ constexpr auto kRowRole = design::TypographyRole::kBody;  // 22/600
 constexpr auto kBulletRole = design::TypographyRole::kText18;
 constexpr int kBulletLine = 25;
 constexpr int kTitleHeight = 33;
+// Long body box (S22c): 384x290 at panel +8/+68, 19/600-ish text at a 27 px pitch.
+constexpr auto kLongBodyRole = design::TypographyRole::kText18;
+constexpr int kLongBodyPitch = 27;
+constexpr int kLongBoxTop = 68;
+constexpr int kLongBoxHeight = 290;
+constexpr int kLongBoxTextInset = 12;
+constexpr int kLongBoxTextWidth = 352;
+constexpr int kLongBoxVisibleLines = (kLongBoxHeight - 20) / kLongBodyPitch;
 
 std::vector<std::string> SplitLines(const std::string& text)
 {
@@ -89,14 +97,32 @@ std::vector<std::string> BodyLines(const SelectModalState& state)
     return lines;
 }
 
+bool IsLongBody(const SelectModalState& state)
+{
+    if (state.body_text.empty() || state.multi_select || !state.footnote_text.empty()) {
+        return false;
+    }
+    if (!Bullets(state).empty()) {
+        return false;
+    }
+    return WrapTextToWidth(kBodyRole, state.body_text, kInnerWidth).size() > 2;
+}
+
+std::vector<std::string> LongBodyLines(const SelectModalState& state)
+{
+    return WrapTextToWidth(kLongBodyRole, state.body_text, kLongBoxTextWidth);
+}
+
 struct Geometry {
     bool info = false;
+    bool long_body = false;
     UiRect panel = {};
     int detail_top = 0;  // body (action) or first bullet (info)
     int divider_y = -1;
     int rows_top = 0;
     int first_row = 0;  // scroll offset into items
     int visible_rows = 0;
+    int footnote_top = 0;
     std::vector<std::vector<std::string>> bullets = {};
 };
 
@@ -107,23 +133,36 @@ Geometry BuildGeometry(int portrait_height, const SelectModalState& state)
     const std::vector<std::string> bullets = Bullets(state);
     g.info = !bullets.empty();
     if (g.info) {
-        int y = kInfoTop + kPad + kTitleHeight + 9;
+        const int info_top = state.top_y > 0 ? state.top_y : kInfoTop;
+        int y = info_top + kPad + kTitleHeight + 9;
         g.detail_top = y;
         for (const std::string& bullet : bullets) {
-            std::vector<std::string> lines = WrapTextToWidth(kBulletRole, bullet, 340);
+            // 340 px of the design's 19 px text: 322 px of the 18 px font wraps the same words.
+            std::vector<std::string> lines = WrapTextToWidth(kBulletRole, bullet, 322);
             y += static_cast<int>(lines.size()) * kBulletLine + 16;
             g.bullets.push_back(std::move(lines));
         }
         g.rows_top = y + 3;
         g.visible_rows = item_count;
-        const int height = (g.rows_top - kInfoTop) + (item_count * (48 + 8)) - 8 + 14;
-        g.panel = {kPanelX, kInfoTop, kPanelWidth, height};
+        const int height = (g.rows_top - info_top) + (item_count * (48 + 8)) - 8 + 14;
+        g.panel = {kPanelX, info_top, kPanelWidth, height};
         return g;
     }
 
     int y = kPad + kTitleHeight;  // relative to panel top
     const bool has_detail = !state.body_text.empty() || !state.meta_text.empty();
-    if (has_detail) {
+    g.long_body = IsLongBody(state);
+    if (g.long_body) {
+        // S22c: grey meta under the title, the text box, divider, actions.
+        g.detail_top = 40;
+        y = kLongBoxTop + kLongBoxHeight + 14;
+        g.divider_y = y;
+        y += 1 + 11;
+    } else if (has_detail && state.body_text.empty() && !state.footnote_text.empty()) {
+        // Topic popups (S97b/S97c): grey meta right under the title, no divider.
+        g.detail_top = y + 1;
+        y += 1 + 20 + 9;
+    } else if (has_detail) {
         y += 5;
         g.detail_top = y;
         if (!state.body_text.empty()) {
@@ -143,10 +182,21 @@ Geometry BuildGeometry(int portrait_height, const SelectModalState& state)
     if (selected >= g.visible_rows) {
         g.first_row = selected - g.visible_rows + 1;
     }
-    const int height = y + (g.visible_rows * kRowPitch) + 6;
-    int top = kActionTop;
-    if (top + height > design::layout::kFooterTop - 8) {
+    int height = y + (g.visible_rows * kRowPitch) + 6;
+    if (!state.footnote_text.empty()) {
+        const int lines = static_cast<int>(SplitLines(state.footnote_text).size());
+        g.footnote_top = y + (g.visible_rows * kRowPitch) - 6 + 27;
+        height = g.footnote_top + lines * 23 + 36;
+    }
+    // Multi-select (S31 edit topics) sits lower, at y 246, when it fits.
+    int top = state.bottom_y > 0 ? state.bottom_y - height
+              : state.multi_select && 246 + height <= design::layout::kFooterTop - 8 ? 246
+                                                                                  : kActionTop;
+    if (state.bottom_y <= 0 && top + height > design::layout::kFooterTop - 8) {
         top = std::max(design::layout::kStatusBarHeight + 8, (portrait_height - height) / 2);
+    }
+    if (g.long_body && state.bottom_y <= 0) {
+        top = design::layout::kStatusBarHeight + 20;  // S22c: panel at y 64
     }
     g.panel = {kPanelX, top, kPanelWidth, height};
     g.detail_top += top;
@@ -154,6 +204,9 @@ Geometry BuildGeometry(int portrait_height, const SelectModalState& state)
         g.divider_y += top;
     }
     g.rows_top = top + y;
+    if (g.footnote_top > 0) {
+        g.footnote_top += top;
+    }
     return g;
 }
 
@@ -186,7 +239,8 @@ const EmbeddedImageAsset* ActionIcon(const std::string& label)
         }
         return drawn_icons::Get(DrawnIconId::kTag);
     }
-    if (Contains(label, "Delete") || Contains(label, "Remove") || Contains(label, "Discard")) {
+    if (Contains(label, "Delete") || Contains(label, "delete") || Contains(label, "Remove") ||
+        Contains(label, "Discard")) {
         return project_assets::GetIcon(EmbeddedIconId::kDelete);
     }
     if (Contains(label, "Alarm") || Contains(label, "alarm")) {
@@ -215,6 +269,19 @@ const EmbeddedImageAsset* ActionIcon(const std::string& label)
 }
 
 }  // namespace
+
+bool SelectModalHasLongBody(const SelectModalState& state)
+{
+    return IsLongBody(state);
+}
+
+int SelectModalBodyMaxScroll(const SelectModalState& state)
+{
+    if (!IsLongBody(state)) {
+        return 0;
+    }
+    return std::max(0, static_cast<int>(LongBodyLines(state).size()) - kLongBoxVisibleLines);
+}
 
 UiRect SelectModalPanelBounds(int portrait_width,
                               int portrait_height,
@@ -292,6 +359,16 @@ void DrawSelectModal(uint8_t* framebuffer,
         }
     };
 
+    if (state.multi_select) {
+        // S31 scrim: the page under the popup is washed out (55 % white), every other pixel
+        // of the content area turned white.
+        for (int y = design::layout::kStatusBarHeight; y < portrait_height; ++y) {
+            for (int x = (y & 1); x < portrait_width; x += 2) {
+                DrawPortraitPixel(framebuffer, raw_width, raw_height, portrait_width,
+                                  portrait_height, x, y, false);
+            }
+        }
+    }
     fill({panel.x + 8, panel.y + 8, panel.width, panel.height}, kGrey);
     fill_round(panel, kWhite);
     DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
@@ -326,29 +403,79 @@ void DrawSelectModal(uint8_t* framebuffer,
         return;
     }
 
-    if (!state.body_text.empty() || !state.meta_text.empty()) {
+    if (g.long_body) {
+        if (!state.meta_text.empty()) {
+            text(panel.x + kPad, g.detail_top, FitLabelText(kMetaRole, state.meta_text, kInnerWidth),
+                 kMetaRole, kGreyText);
+        }
+        const UiRect box = {panel.x + 8, panel.y + kLongBoxTop, kPanelWidth - 16, kLongBoxHeight};
+        DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width,
+                                  portrait_height, box, design::layout::kCornerRadius,
+                                  state.body_focused ? 3 : 2, kBlack);
+        const std::vector<std::string> lines = LongBodyLines(state);
+        const int total = static_cast<int>(lines.size());
+        const int first = std::clamp(state.body_scroll, 0,
+                                     std::max(0, total - kLongBoxVisibleLines));
+        int ly = box.y + 10;
+        for (int i = first; i < total && i < first + kLongBoxVisibleLines; ++i) {
+            text(box.x + kLongBoxTextInset, ly, lines[static_cast<size_t>(i)], kLongBodyRole,
+                 kBlack);
+            ly += kLongBodyPitch;
+        }
+        if (total > kLongBoxVisibleLines) {
+            const UiRect track = {box.right() - 12, box.y + 8, 4, box.height - 16};
+            const int thumb = std::max(16, track.height * kLongBoxVisibleLines / total);
+            const int max_first = total - kLongBoxVisibleLines;
+            const int offset = (track.height - thumb) * first / std::max(1, max_first);
+            fill(track, kGrey);
+            fill({track.x, track.y + offset, 4, thumb}, kBlack);
+        }
+        fill({panel.x + kPad, g.divider_y, kInnerWidth, 1}, kGrey);
+    } else if (!state.body_text.empty() || !state.meta_text.empty()) {
         int y = g.detail_top;
         for (const std::string& line : BodyLines(state)) {
             text(panel.x + kPad, y, line, kBodyRole, kBlack);
             y += LineHeight(kBodyRole);
         }
         if (!state.meta_text.empty()) {
-            text(panel.x + kPad, y + 10, FitLabelText(kMetaRole, state.meta_text, kInnerWidth),
+            const int meta_y = state.body_text.empty() && !state.footnote_text.empty() ? g.detail_top
+                                                                                       : y + 10;
+            text(panel.x + kPad, meta_y, FitLabelText(kMetaRole, state.meta_text, kInnerWidth),
                  kMetaRole, kGreyText);
         }
-        fill({panel.x + kPad, g.divider_y, kInnerWidth, 1}, kGrey);
+        if (g.divider_y >= 0) {
+            fill({panel.x + kPad, g.divider_y, kInnerWidth, 1}, kGrey);
+        }
+    }
+    if (g.footnote_top > 0) {
+        int fy = g.footnote_top;
+        for (const std::string& line : SplitLines(state.footnote_text)) {
+            text(panel.x + kPad, fy, line, design::TypographyRole::kText16, kGreyText);
+            fy += 23;
+        }
     }
 
     for (int index = g.first_row; index < g.first_row + g.visible_rows; ++index) {
         const SelectModalItemState& item = state.items[static_cast<size_t>(index)];
         const UiRect row = RowBounds(g, index);
-        const bool selected = index == state.selected_index;
+        const bool selected = index == state.selected_index && !(g.long_body && state.body_focused);
         const uint8_t ink = selected ? kWhite : kBlack;
         if (selected) {
             fill_round(row, kBlack);
         }
         int label_x = row.x + 12;
-        if (!state.multi_select) {
+        if (state.multi_select) {
+            // S31: 26/600 labels at x 65.
+            const auto role = design::TypographyRole::kLabelMedium;
+            text(row.x + 13, row.y + 4,
+                 FitLabelText(role, item.label_text, row.right() - row.x - 13 - 50), role, ink);
+            if (item.checked && !item.is_submit) {
+                icon({row.right() - 49, row.y + 3, 36, 36},
+                     project_assets::GetIcon(EmbeddedIconId::kCheck), ink);
+            }
+            continue;
+        }
+        {
             const EmbeddedImageAsset* asset = ActionIcon(item.label_text);
             if (asset != nullptr) {
                 icon({row.x + 10, row.y + 7, 28, 28}, asset, ink);

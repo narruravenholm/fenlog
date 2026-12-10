@@ -194,7 +194,8 @@ screen:
 A couple of notes on these:
 
 - **On Notes, selecting a note opens it**: the popup shows the whole
-  text (long notes scroll inside it), its tag with the day and time, and
+  text (a long note opens in a text box: Up/Down scroll it, and past its end
+  the focus moves on to the actions), its tag with the day and time, and
   Follow up / Edit topics / Delete. Each note's row shows its tag (the
   first topic the AI or you gave it) instead of a "Note" label.
 - The **Notes footer** has Home, **Tag** (opens the list of Notes tags)
@@ -356,21 +357,22 @@ the old on-screen keyboard is used instead.
 Settings is a hub, like a phone's settings app: a scrolling list of cards
 (each row shows its current value on the right):
 
-- **Network** — WiFi and Access Point.
+- **Network** — Wi-Fi, saved networks, Access Point and server.
 - **Time** — timezone and clock.
 - **Storage** — SD card status and management.
 - **Sounds** — shows On or Off; select it to switch. With Sounds off the
   device makes no clicks, lock/unlock or popup sounds (error sounds and the
   recording start/stop cues still play). Sounds are off by default.
 - **Topics** — create, rename, and delete topics.
-- **Sync** — shows "Sync now" (or Offline); select it to retry pending
-  transcriptions right away.
+- **Sync** — shows "no server". Opens the Sync page, which lists what a
+  server would sync; without a server everything there is greyed out and
+  your recordings stay on the device.
 - **Features** — a checklist of the optional parts of the app: Todos, Todo
   alarms, Shopping, Follow up, Books and Suggest new tags. Untick one and
   select **Done** to switch it off. Notes is always on. With Todos off the
   lock screen no longer lists your open todos. **Archive settings** at the
   bottom opens how long done todos stay before they are archived.
-- **About** — firmware version and acknowledgments.
+- **About** — firmware version, acknowledgments and the Changelog.
 - **Manual** — replays the first-time onboarding carousel.
 
 Select a heading to open its page. Every one of those pages has its own
@@ -382,15 +384,21 @@ back to the Home screen, skipping the hub.
 
 From the top:
 
-1. **WiFi** — toggle WiFi on or off.
-2. **Access Point** — toggle Fenlog's own setup hotspot on or off.
-3. A list of nearby networks — each row indicates whether it's open or
-   password-protected, its signal strength, and whether it's the one
-   you're currently connected to. Select a network, enter its password if
-   it needs one (there's a show/hide toggle for what you've typed), and
-   press **Connect**. If you're already connected to the highlighted
-   network, that same button reads **Disconnect** instead. Use **Scan**
-   to refresh the list.
+1. **Wi-Fi** — toggle Wi-Fi on or off.
+2. **Switch automatically** — when on, Fenlog reconnects on its own if the
+   connection drops. Greyed out while Wi-Fi is off.
+3. **Saved** — your saved network with its state (connected, connecting or
+   saved). Select it to reconnect.
+4. **+ Add network** — searches for nearby networks and shows them in a
+   list. Pick one; open networks connect right away, otherwise type the
+   password on your phone.
+5. **Access point** — toggle Fenlog's own setup hotspot; the row under it
+   shows its name.
+6. **Server** — shows "No server". Select it to open **Network – no
+   server**: which AI features work with just a Gemini key (marked with a
+   check) and which need a server (greyed), your Gemini key (last four
+   characters), **Change key** to type a new key on your phone, and a QR
+   code to fenlog.narru.dev for setting up a server.
 
 ### Time
 
@@ -425,7 +433,8 @@ Todos](#archiving-completed-todos)). Choices are 1, 3, 7, 14, 30, 60, or
 
 Shows the installed firmware version and the credits: Fenlog builds on
 Chroninkle by mach1na and Followup by ALXV Labs, and is licensed under the
-GNU GPLv3.
+GNU GPLv3. **Changelog** opens what changed in each version; Up/Down
+scrolls it and the back gesture returns to About.
 
 ### Manage topics
 

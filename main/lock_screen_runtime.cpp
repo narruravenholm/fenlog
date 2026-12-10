@@ -78,13 +78,13 @@ bool RebuildDateStateLocked(bool force)
         localtime_r(&now, &local_tm);
 
         char weekday_buf[16] = {};
-        char month_buf[8] = {};
+        char month_buf[16] = {};
         strftime(weekday_buf, sizeof(weekday_buf), "%A", &local_tm);
-        strftime(month_buf, sizeof(month_buf), "%b", &local_tm);
+        strftime(month_buf, sizeof(month_buf), "%B", &local_tm);
 
+        // Design S70: "Monday, December 7" (full month, no year).
         weekday_text = weekday_buf;
-        date_text = std::string(month_buf) + " " + std::to_string(local_tm.tm_mday) + ", " +
-                   std::to_string(local_tm.tm_year + 1900);
+        date_text = std::string(month_buf) + " " + std::to_string(local_tm.tm_mday);
     }
 
     const bool changed =

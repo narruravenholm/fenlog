@@ -1,18 +1,30 @@
 #include "settings_todos_page_coordinator.h"
 
-#include <cstdio>
 #include <string>
+
+using epaper_ui::SettingsCardAccessory;
+using epaper_ui::SettingsCardRow;
+using epaper_ui::SettingsCardSection;
+
+std::string FeaturesDaysText(int days, bool after)
+{
+    if (days <= 0) {
+        return after ? "never" : "forever";
+    }
+    const std::string n = std::to_string(days) + (days == 1 ? " day" : " days");
+    return after ? "after " + n : n;
+}
 
 namespace {
 
-std::string FormatArchiveAfterLabel(int days)
+SettingsCardRow Toggle(const char* label, bool on, bool disabled = false)
 {
-    if (days <= 0) {
-        return "Never";
-    }
-    char buffer[24] = {};
-    std::snprintf(buffer, sizeof(buffer), "%d days", days);
-    return std::string(buffer);
+    SettingsCardRow row = {};
+    row.label = label;
+    row.accessory = SettingsCardAccessory::kToggle;
+    row.toggle_on = on;
+    row.disabled = disabled;
+    return row;
 }
 
 }  // namespace
@@ -39,21 +51,53 @@ bool SettingsTodosPageCoordinator::IsRoleFocused(page_navigation::NavigationItem
     return navigation_model_.IsRoleSelected(focus_.index(), role);
 }
 
-epaper_ui::SettingsTodosPageState SettingsTodosPageCoordinator::BuildState(
-    int archive_after_days) const
+FeaturesRow SettingsTodosPageCoordinator::FocusedRow() const
 {
+    const page_navigation::NavigationItemDescriptor* item = navigation_model_.ItemAt(focus_.index());
+    if (item == nullptr || item->role != page_navigation::NavigationItemRole::kSettingsTodosRow) {
+        return FeaturesRow::kCount;
+    }
+    return static_cast<FeaturesRow>(item->item_index);
+}
+
+epaper_ui::SettingsTodosPageState SettingsTodosPageCoordinator::BuildState(
+    const FeaturesValues& values) const
+{
+    const feature_flags::Flags& f = values.flags;
     epaper_ui::SettingsTodosPageState state = {};
     state.navigation_focus_index = focus_.index();
-    state.archive_after_input = {
-        .label_text = "Archive todos after",
-        .value_text = FormatArchiveAfterLabel(archive_after_days),
-        .focused = IsRoleFocused(
-            page_navigation::NavigationItemRole::kSettingsTodosArchiveAfterInput),
-    };
-    state.back = {
-        .label_text = "Back",
-        .selected =
-            IsRoleFocused(page_navigation::NavigationItemRole::kSettingsTodosBackButton),
-    };
+    state.list.section_gap = 20;
+    state.list.compact_toggles = true;
+    state.list.scrollbar = true;
+    const FeaturesRow focused = FocusedRow();
+    state.list.selected_index = focused == FeaturesRow::kCount ? -1 : static_cast<int>(focused);
+
+    SettingsCardSection capture = {.title = "Capture"};
+    capture.rows.push_back({.label = "Notes", .value = "always on"});
+    capture.rows.push_back(Toggle("Todos", f.todos));
+    capture.rows.push_back(Toggle("Reminders", f.todo_alarms && f.todos, !f.todos));
+    capture.rows.push_back(Toggle("Shopping", f.shopping));
+    capture.rows.push_back(Toggle("Follow up", f.follow_up));
+    capture.note = "Switched-off sections disappear from Home.";
+    state.list.sections.push_back(std::move(capture));
+
+    // Articles come from a Fenlog server, which this firmware does not have: shown off and grey.
+    SettingsCardSection reading = {.title = "Reading"};
+    reading.rows.push_back(Toggle("Articles", false, true));
+    reading.rows.push_back(Toggle("Books", f.books));
+    reading.note = "Both on: Reading shows Articles | Books tabs.\nOne on: it opens that list directly.";
+    state.list.sections.push_back(std::move(reading));
+
+    SettingsCardSection ai = {.title = "AI"};
+    ai.rows.push_back(Toggle("Auto topics + tags", f.auto_topics));
+    ai.rows.push_back(Toggle("Suggest new tags", f.suggest_tags && f.auto_topics, !f.auto_topics));
+    state.list.sections.push_back(std::move(ai));
+
+    SettingsCardSection archive = {.title = "Archive"};
+    archive.rows.push_back(
+        {.label = "Done todos", .value = FeaturesDaysText(values.archive_after_days, true)});
+    archive.rows.push_back({.label = "Archived todos kept",
+                            .value = FeaturesDaysText(values.archive_keep_days, false)});
+    state.list.sections.push_back(std::move(archive));
     return state;
 }

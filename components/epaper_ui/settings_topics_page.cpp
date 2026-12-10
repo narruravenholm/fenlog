@@ -2,95 +2,38 @@
 
 #include <algorithm>
 
+#include "drawn_icons.h"
 #include "render_utils.h"
 
+// Design S67 (Topics hub) and S96/S97 (one section's topics). Absolute 480x800 coordinates.
 namespace epaper_ui {
 namespace {
 
-constexpr auto kTitleRole = design::TypographyRole::kHeadingH1;
-constexpr int kSideInset = design::spacing::k16;
-constexpr int kTopGap = design::spacing::k24;
-constexpr int kHeadingBottomPadding = design::spacing::k24;
-constexpr int kListButtonGap = design::spacing::k24;
-constexpr int kButtonStackGap = design::spacing::k12;
-constexpr int kFooterButtonGap = design::spacing::k32;
+constexpr uint8_t kBlack = design::color::kBlack;
+constexpr uint8_t kWhite = design::color::kWhite;
+constexpr uint8_t kGrey = design::color::kSurfaceRaised;
+constexpr uint8_t kGreyText = design::color::kTextSecondary;
+constexpr int kX = 16;
+constexpr int kWidth = 448;
+constexpr int kListTop = 120;
+constexpr int kClipBottom = design::layout::kContentCutY;
 
-struct Layout {
-    UiRect topics_list = {};
-    UiRect new_topic_button = {};
-    UiRect back = {};
-};
-
-SelectListStyle ListStyle(int width, int panel_height)
+void DrawDashed(uint8_t* fb, int rw, int rh, int pw, int ph, const UiRect& r, uint8_t tone)
 {
-    SelectListStyle style = {};
-    style.width = width;
-    style.panel_height = panel_height;
-    return style;
-}
-
-Layout BuildLayout(int portrait_width, int portrait_height, const SettingsTopicsPageState& state)
-{
-    const int page_x = kSideInset;
-    const int page_width = std::max(0, portrait_width - (2 * kSideInset));
-    const int title_y = StatusBarHeight() + kTopGap;
-    const int title_bottom = title_y + LineHeight(kTitleRole);
-    const int list_y = title_bottom + kHeadingBottomPadding;
-    // The bottom of the content area, above the global footer's icon row -- same calculation
-    // wifi_page.cpp uses for its own bottom-anchored Back button, since the footer is drawn as
-    // its own fixed bottom bar rather than reserving space the page layout already knows about.
-    const int footer_top = portrait_height - design::global_footer::kBottomPadding -
-                           design::global_footer::kButtonSize;
-
-    ButtonStyle back_style = {};
-    back_style.width = page_width;
-    back_style.center_label = true;
-    ButtonStyle new_topic_style = {};
-    new_topic_style.width = page_width;
-    new_topic_style.center_label = true;
-
-    // Measure the two bottom buttons first (fixed height), then let the list fill whatever
-    // vertical space remains above them -- same technique wifi_page.cpp uses for its network
-    // list, so the list scrolls internally instead of the page growing unbounded.
-    const UiRect measured_back = ButtonBounds(page_x, 0, state.back, back_style);
-    const UiRect measured_new_topic =
-        ButtonBounds(page_x, 0, state.new_topic_button, new_topic_style);
-    const int back_y = footer_top - kFooterButtonGap - measured_back.height;
-    const int new_topic_y = back_y - kButtonStackGap - measured_new_topic.height;
-    const int list_bottom = new_topic_y - kListButtonGap;
-
-    const UiRect topics_list =
-        SelectListPanelBounds(page_x, list_y, ListStyle(page_width, std::max(0, list_bottom - list_y)));
-    const UiRect new_topic_button =
-        ButtonBounds(page_x, new_topic_y, state.new_topic_button, new_topic_style);
-    const UiRect back = ButtonBounds(page_x, back_y, state.back, back_style);
-
-    return {
-        .topics_list = topics_list,
-        .new_topic_button = new_topic_button,
-        .back = back,
-    };
+    constexpr int kDash = 6;
+    for (int x = r.x; x < r.right(); x += 2 * kDash) {
+        const int w = std::min(kDash, r.right() - x);
+        FillPortraitRect(fb, rw, rh, pw, ph, {x, r.y, w, 2}, tone);
+        FillPortraitRect(fb, rw, rh, pw, ph, {x, r.bottom() - 2, w, 2}, tone);
+    }
+    for (int y = r.y; y < r.bottom(); y += 2 * kDash) {
+        const int h = std::min(kDash, r.bottom() - y);
+        FillPortraitRect(fb, rw, rh, pw, ph, {r.x, y, 2, h}, tone);
+        FillPortraitRect(fb, rw, rh, pw, ph, {r.right() - 2, y, 2, h}, tone);
+    }
 }
 
 }  // namespace
-
-UiRect SettingsTopicsListBounds(int portrait_width, int portrait_height,
-                                const SettingsTopicsPageState& state)
-{
-    return BuildLayout(portrait_width, portrait_height, state).topics_list;
-}
-
-UiRect SettingsTopicsNewTopicButtonBounds(int portrait_width, int portrait_height,
-                                          const SettingsTopicsPageState& state)
-{
-    return BuildLayout(portrait_width, portrait_height, state).new_topic_button;
-}
-
-UiRect SettingsTopicsBackButtonBounds(int portrait_width, int portrait_height,
-                                      const SettingsTopicsPageState& state)
-{
-    return BuildLayout(portrait_width, portrait_height, state).back;
-}
 
 void DrawSettingsTopicsPage(uint8_t* framebuffer,
                             int raw_width,
@@ -104,34 +47,78 @@ void DrawSettingsTopicsPage(uint8_t* framebuffer,
     if (framebuffer == nullptr) {
         return;
     }
+    const auto fill = [&](const UiRect& r, uint8_t tone) {
+        FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height, r,
+                         tone);
+    };
+    const auto text = [&](int x, int y, const std::string& value, design::TypographyRole role,
+                          uint8_t tone) {
+        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height, x,
+                           y, value, role, tone);
+    };
 
-    FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                     {0, 0, portrait_width, portrait_height}, design::color::kWhite);
+    fill({0, 0, portrait_width, portrait_height}, kWhite);
     DrawStatusBar(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                   status_bar_state);
+    text(kX, 60, state.title_text, design::TypographyRole::kHeadingH1, kBlack);
 
-    const Layout layout = BuildLayout(portrait_width, portrait_height, state);
-    const int title_x = kSideInset;
-    const int title_y = StatusBarHeight() + kTopGap;
-    DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                       title_x, title_y, state.title_text, kTitleRole, design::color::kBlack);
+    const int card_bottom = DrawSettingsCardList(framebuffer, raw_width, raw_height,
+                                                 portrait_width, portrait_height, kListTop,
+                                                 kClipBottom, state.list);
+    int y = card_bottom + 8;
+    int button_y = 0;
+    if (state.hub) {
+        // Grey note under the card, then the button.
+        for (const std::string& line :
+             WrapTextToWidth(design::TypographyRole::kText18, state.note_text, kWidth)) {
+            text(kX, y, line, design::TypographyRole::kText18, kGreyText);
+            y += 24;
+        }
+        button_y = card_bottom + 110;
+    } else {
+        if (!state.suggested.empty()) {
+            text(20, y, "SUGGESTED BY THE AI", design::TypographyRole::kText14Bold, kGreyText);
+            y += 22;
+            for (size_t i = 0; i < state.suggested.size(); ++i) {
+                const SettingsTopicsSuggestedRow& row = state.suggested[i];
+                const UiRect r = {kX, y, kWidth, 62};
+                const bool selected = static_cast<int>(i) == state.selected_suggested;
+                if (selected) {
+                    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width,
+                                            portrait_height, r, 4, kBlack);
+                }
+                DrawDashed(framebuffer, raw_width, raw_height, portrait_width, portrait_height, r,
+                           kGreyText);
+                const uint8_t ink = selected ? kWhite : kBlack;
+                const EmbeddedImageAsset* sparkles = drawn_icons::Get(DrawnIconId::kSparkles);
+                if (sparkles != nullptr) {
+                    DrawScaledPortraitMonoAsset(framebuffer, raw_width, raw_height,
+                                                portrait_width, portrait_height,
+                                                {r.x + 16, r.y + 13, 36, 36}, sparkles, ink);
+                }
+                text(r.x + 64, r.y + 17,
+                     FitLabelText(design::TypographyRole::kText21Bold, row.label, 200),
+                     design::TypographyRole::kText21Bold, ink);
+                text(r.right() - 16 - MeasureText(design::TypographyRole::kText16, row.value),
+                     r.y + 20, row.value, design::TypographyRole::kText16,
+                     selected ? kWhite : kGreyText);
+                y += 62 + 8;
+            }
+            y -= 8;
+        }
+        button_y = y + 28;
+    }
 
-    DrawSelectList(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                   layout.topics_list.x, layout.topics_list.y, state.topics_list,
-                   ListStyle(layout.topics_list.width, layout.topics_list.height));
-
-    // Outlined, like Back: creating a topic is not the primary reason to visit this page once
-    // topics already exist, so it should not compete visually with a focused row.
-    ButtonStyle new_topic_style = {};
-    new_topic_style.width = layout.new_topic_button.width;
-    new_topic_style.center_label = true;
-    DrawButton(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-              layout.new_topic_button.x, layout.new_topic_button.y, state.new_topic_button,
-              new_topic_style);
-
-    DrawButton(framebuffer, raw_width, raw_height, portrait_width, portrait_height, layout.back.x,
-              layout.back.y, state.back,
-              {.width = layout.back.width, .center_label = true});
+    // "+ Add by voice": grey button with a 2 px border, black when focused.
+    const UiRect button = {kX, std::min(button_y, kClipBottom - 52), kWidth, 52};
+    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                            button, 4, state.add_selected ? kBlack : kGrey);
+    DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                              button, 4, 2, kBlack);
+    const std::string label = "+ Add by voice";
+    text(button.x + (button.width - MeasureText(design::TypographyRole::kBody, label)) / 2,
+         button.y + 12, label, design::TypographyRole::kBody,
+         state.add_selected ? kWhite : kBlack);
 
     DrawGlobalFooter(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                      footer_state);

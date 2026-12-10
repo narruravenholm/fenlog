@@ -455,6 +455,7 @@ ButtonResult ApplySettingsAboutActivateResult(
     callbacks.show_settings = [&result]() {
         result.footer_item = footer_runtime::FooterFocusItem::kSettings;
     };
+    callbacks.open_changelog = []() { settings_about_page_runtime::OpenChangelog(); };
     settings_about_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;
@@ -482,6 +483,15 @@ FocusMoveResult ApplySettingsAboutMoveResult(const page_actions::FocusMoveOutcom
 ButtonResult HandleSettingsAboutButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ButtonResult result = {};
+    // Back gesture: the changelog returns to About, About returns to Settings.
+    if (button_service::IsBackGesture(event)) {
+        result.handled = true;
+        result.interaction_result = MakeConsumedResult(true);
+        if (!settings_about_page_runtime::HandleBack()) {
+            result.footer_item = footer_runtime::FooterFocusItem::kSettings;
+        }
+        return result;
+    }
     if (!button_service::IsSelectButton(event.button)) {
         return result;
     }
@@ -567,6 +577,7 @@ ButtonResult ApplySettingsTodosActivateResult(
     callbacks.show_archive_after_modal = []() {
         (void)settings_todos_page_runtime::ShowArchiveAfterModal();
     };
+    callbacks.activate_row = [](FeaturesRow row) { settings_todos_page_runtime::ActivateRow(row); };
     settings_todos_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;
@@ -594,6 +605,13 @@ FocusMoveResult ApplySettingsTodosMoveResult(const page_actions::FocusMoveOutcom
 ButtonResult HandleSettingsTodosButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ButtonResult result = {};
+    // Back gesture: Features has no Back button (design S69); return to Settings.
+    if (button_service::IsBackGesture(event)) {
+        result.handled = true;
+        result.interaction_result = MakeConsumedResult(true);
+        result.footer_item = footer_runtime::FooterFocusItem::kSettings;
+        return result;
+    }
     if (!button_service::IsSelectButton(event.button)) {
         return result;
     }
@@ -680,6 +698,7 @@ ButtonResult ApplySettingsTopicsActivateResult(
         (void)settings_topics_page_runtime::ShowItemActionsModal();
     };
     callbacks.new_topic = []() { settings_topics_page_runtime::HandleNewTopicActivated(); };
+    callbacks.open_section = []() { settings_topics_page_runtime::OpenFocusedSection(); };
     settings_topics_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;
@@ -707,6 +726,14 @@ FocusMoveResult ApplySettingsTopicsMoveResult(const page_actions::FocusMoveOutco
 ButtonResult HandleSettingsTopicsButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ButtonResult result = {};
+    // Back gesture: a section page returns to the hub, otherwise to where the page was opened.
+    if (button_service::IsBackGesture(event)) {
+        if (settings_topics_page_runtime::HandleBack()) {
+            result.handled = true;
+            result.interaction_result = MakeConsumedResult(true);
+        }
+        return result;
+    }
     if (!button_service::IsSelectButton(event.button)) {
         return result;
     }
@@ -766,10 +793,13 @@ ButtonResult ApplySettingsActivateResult(const settings_page_interactions::Activ
         onboarding_page_runtime::RequestManualLaunch();
     };
     callbacks.toggle_sounds = []() { settings_page_runtime::ToggleSounds(); };
-    callbacks.show_features = []() { (void)settings_page_runtime::ShowFeaturesModal(); };
-    // Settings > Sync = the Home footer Refresh ("Sync now"), handled with the footer actions.
+    // Design S69: Features is a page (it was a checkbox popup).
+    callbacks.show_features = []() { settings_page_runtime::RequestShowTodos(); };
+    // Settings > Sync: the Sync page (design S80b, greyed: it needs a server). It lives on the
+    // Network screen, which shows it when asked to before the screen change.
     callbacks.sync_now = [&result]() {
-        result.footer_item = footer_runtime::FooterFocusItem::kSticky;
+        wifi_page_runtime::RequestSyncPage();
+        result.footer_item = footer_runtime::FooterFocusItem::kWifi;
     };
     settings_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
@@ -802,33 +832,7 @@ ButtonResult ApplyWifiActivateResult(const wifi_page_interactions::ActivateResul
     callbacks.force_refresh = []() {
         ApplyWifiPageStateUpdate(display_service::RefreshMode::kPartial);
     };
-    callbacks.toggle_wifi = []() {
-        const wifi_service::UiState state = wifi_service::GetUiState();
-        wifi_service::SetWifiEnabled(!state.wifi_enabled);
-    };
-    callbacks.toggle_access_point = []() {
-        const wifi_service::UiState state = wifi_service::GetUiState();
-        wifi_service::SetAccessPointEnabled(!state.access_point_mode);
-    };
-    callbacks.open_password_keyboard = []() {
-        (void)wifi_page_runtime::ShowPasswordKeyboard();
-    };
-    callbacks.start_network_scan = []() {
-        (void)wifi_service::StartNetworkScan();
-    };
-    callbacks.toggle_selected_network_connection =
-        [](bool disconnect_current_network,
-           const std::string& ssid,
-           const std::string& password) {
-            if (disconnect_current_network) {
-                (void)wifi_service::DisconnectFromNetwork(false);
-                return;
-            }
-            if (ssid.empty()) {
-                return;
-            }
-            (void)wifi_service::ConnectToNetwork(ssid, password, true);
-    };
+    callbacks.activate_row = [](NetworkRow row) { wifi_page_runtime::ActivateRow(row); };
     wifi_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
         result.interaction_result.play_feedback = false;
@@ -838,29 +842,6 @@ ButtonResult ApplyWifiActivateResult(const wifi_page_interactions::ActivateResul
     if (activation.apply_page_state) {
         ApplyWifiPageStateUpdate(display_service::RefreshMode::kPartial);
     }
-    return result;
-}
-
-ButtonResult ApplyWifiSecondaryActivateResult(
-    const wifi_page_interactions::SecondaryActivateResult& activation)
-{
-    ButtonResult result = {};
-    if (!activation.handled) {
-        return result;
-    }
-
-    result.handled = true;
-    result.interaction_result.consumed = true;
-
-    wifi_page_interactions::SecondaryActivateCallbacks callbacks = {};
-    callbacks.play_activate_cue = [&result]() {
-        result.interaction_result.play_feedback = true;
-        result.interaction_result.feedback_cue = app_interaction::FeedbackCue::kClick;
-    };
-    callbacks.apply_page_state = []() {
-        ApplyWifiPageStateUpdate(display_service::RefreshMode::kPartial);
-    };
-    wifi_page_interactions::ApplySecondaryActivateResult(activation, callbacks);
     return result;
 }
 
@@ -910,9 +891,8 @@ ButtonResult ApplyTimeActivateResult(const time_page_interactions::ActivateResul
         (void)time_page_runtime::ShowFieldKeyboard(
             page_navigation::NavigationItemRole::kTimePageYear);
     };
-    callbacks.toggle_meridiem = []() {
-        time_page_runtime::ToggleMeridiem();
-    };
+    callbacks.toggle_clock24 = []() { time_page_runtime::ToggleClock24(); };
+    callbacks.toggle_internet = []() { time_page_runtime::ToggleInternet(); };
     callbacks.save = []() {
         (void)time_page_runtime::Save();
     };
@@ -2348,15 +2328,19 @@ ButtonResult HandleSettingsButtonEvent(const button_service::ButtonEventInfo& ev
 ButtonResult HandleWifiButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ButtonResult result = {};
+    // Back gesture: the "no server" sub page returns to Network, Network returns to Settings
+    // (design S61 has no Back button).
+    if (button_service::IsBackGesture(event)) {
+        result.handled = true;
+        result.interaction_result = MakeConsumedResult(true);
+        if (!wifi_page_runtime::HandleBack()) {
+            result.footer_item = footer_runtime::FooterFocusItem::kSettings;
+        }
+        return result;
+    }
 
     switch (event.event) {
         case button_service::ButtonEvent::kSingleClick:
-            // App-wide gesture: a quick ACTION tap (the dedicated back button) exits an
-            // entered UI (here, the network list).
-            if (button_service::IsBackButton(event.button)) {
-                return ApplyWifiSecondaryActivateResult(
-                    wifi_page_runtime::SecondaryActivateFocusedItem());
-            }
             if (!button_service::IsSelectButton(event.button)) {
                 return result;
             }
@@ -2381,6 +2365,13 @@ ButtonResult HandleWifiButtonEvent(const button_service::ButtonEventInfo& event)
 ButtonResult HandleTimeButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ButtonResult result = {};
+    // Back gesture: Time has no Back button (design S63); return to Settings.
+    if (button_service::IsBackGesture(event)) {
+        result.handled = true;
+        result.interaction_result = MakeConsumedResult(true);
+        result.footer_item = footer_runtime::FooterFocusItem::kSettings;
+        return result;
+    }
     if (!button_service::IsSelectButton(event.button)) {
         return result;
     }
@@ -2553,7 +2544,7 @@ FocusMoveResult MoveFocusForCurrentScreen(int delta, bool page_jump)
         case display_service::ScreenId::kSettingsAbout:
             return ApplySettingsAboutMoveResult(settings_about_page_runtime::MoveFocus(delta));
         case display_service::ScreenId::kWifi:
-            return ApplyWifiMoveResult(wifi_page_runtime::MoveFocus(delta, page_jump));
+            return ApplyWifiMoveResult(wifi_page_runtime::MoveFocus(delta));
         case display_service::ScreenId::kTime:
             return ApplyTimeMoveResult(time_page_runtime::MoveFocus(delta));
         case display_service::ScreenId::kHome:
