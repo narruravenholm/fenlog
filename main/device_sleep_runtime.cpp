@@ -789,19 +789,22 @@ bool ConsumeWakeOnlyPowerButtonEvent(const button_service::ButtonEventInfo& even
         case button_service::ButtonEvent::kSingleClick:
             s_wake_gesture_active.store(false, std::memory_order_relaxed);
             break;
+        case button_service::ButtonEvent::kPressDown:
         case button_service::ButtonEvent::kLongPressStart:
-            s_wake_gesture_long_press.store(true, std::memory_order_relaxed);
-            break;
+        case button_service::ButtonEvent::kLongPressUp:
         case button_service::ButtonEvent::kPressUp:
-            // A long press produces no click event, so its trailing PRESS_UP is the
-            // gesture's terminal event. A tap's PRESS_UP is not: a click still follows.
-            if (s_wake_gesture_long_press.load(std::memory_order_relaxed)) {
+            // The record gesture (arm on press-down, start on hold, stop on release) passes
+            // through: holding ACTION records straight from sleep. A long press ends with its
+            // PRESS_UP; a tap's PRESS_UP is followed by the click that is swallowed below.
+            if (event.event == button_service::ButtonEvent::kLongPressStart) {
+                s_wake_gesture_long_press.store(true, std::memory_order_relaxed);
+            }
+            if (event.event == button_service::ButtonEvent::kPressUp &&
+                s_wake_gesture_long_press.load(std::memory_order_relaxed)) {
                 s_wake_gesture_active.store(false, std::memory_order_relaxed);
             }
-            break;
-        case button_service::ButtonEvent::kPressDown:
+            return false;
         case button_service::ButtonEvent::kPressRepeat:
-        case button_service::ButtonEvent::kLongPressUp:
         default:
             break;
     }

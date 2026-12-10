@@ -1177,7 +1177,8 @@ recording_session_service::Context BuildRecordingSessionContext()
     // Where the take goes: Home / Lock ask, a list keeps it, anywhere else the AI decides.
     using Origin = recording_session_service::Origin;
     if (context.lock_screen_active) {
-        context.origin = Origin::kAsk;
+        // Locked: quick capture, saved as a Note straight away (no "Save to" popup).
+        context.origin = Origin::kAuto;
     } else {
         switch (display_service::GetCurrentScreen()) {
             case display_service::ScreenId::kHome:
@@ -1834,8 +1835,13 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
     device_sleep_runtime::NotifyUserActivity();
     if (event.button == button_service::ButtonId::kAction &&
         stage_before == device_sleep_service::Stage::kDisplaySleeping) {
+        // The press wakes the display. Its tap is swallowed (no Back), but the press-down
+        // still arms a recording below, so holding ACTION records straight from sleep --
+        // the locked screen is always asleep, and ideas must be quick to catch.
         device_sleep_runtime::ArmPowerButtonWakeGesture("display-sleep wake");
-        return;
+        if (event.event != button_service::ButtonEvent::kPressDown) {
+            return;
+        }
     }
 
     // The ACTION press/hold gesture (arm on press-down, start on long-press,

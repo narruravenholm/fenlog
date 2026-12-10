@@ -183,9 +183,7 @@ GuardrailResult ValidateClip(const recording_service::RecordedClip& clip, uint32
 
 BlockedReason EvaluateBlockedReason(const Context& context)
 {
-    if (context.lock_screen_active) {
-        return BlockedReason::kLockScreenActive;
-    }
+    // The lock screen does not block a take: locked is exactly when a quick idea comes.
     if (context.overlay_visible) {
         return BlockedReason::kOverlayVisible;
     }

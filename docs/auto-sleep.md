@@ -155,10 +155,12 @@ across light sleep on its own, which removes the Sticky's whole `PWR_HOLD` /
 `PWR_LOCK` sleep-GPIO problem.
 
 One protection does carry over: `ACTION` / `GPIO0` is both a light-sleep wake
-source and the app's record button. The runtime arms wake-only suppression before
-calling `esp_light_sleep_start()` so the wake-causing press cannot leak into
-`app_shell` and arm a recording. The suppression is cleared by the matching
-release/click event after wake, or by a timeout if that event never arrives.
+source and the app's record button. After a wake (display or light sleep) the
+runtime arms wake-only suppression for that press, but it only swallows the
+tap's click (so a wake tap is not a Back). The record gesture itself (press-down,
+long-press start, release) passes through, so holding `ACTION` records straight
+from sleep, including on the always-asleep lock screen. The suppression is
+cleared by the gesture's terminal event, or by a timeout if it never arrives.
 
 The AXP2101 interrupt line (`GPIO38`) is the second wake source, which is how a
 `PWR` press wakes the board.

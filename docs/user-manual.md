@@ -505,6 +505,11 @@ While locked, **jostling the device does not wake it** — only a real
 button press does. This is deliberate: motion alone (walking, being carried
 in a bag) is ignored so a locked device doesn't keep flashing itself awake.
 
+**Recording while locked**: hold the Record button, even while the screen
+is locked and asleep, and it records right away — no unlock, no extra press
+to wake it first. The take is saved as a Note straight away (no "Save to"
+popup). A quick tap on the Record button only wakes the screen.
+
 **Unlocking**: press PWR again. Unlike locking, it lands you straight back
 on the Home screen in one step rather than needing a second press.
 

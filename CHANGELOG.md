@@ -78,6 +78,8 @@ via `git log`, not backfilled here.
 
 ### Fixed
 
+- Recording works from the lock screen and from sleep: holding the Record
+  button records at once (saved as a Note); a tap still only wakes.
 - Home recounts Notes / Todos / Shopping after USB (OTG) mode ends, so files
   removed on a computer no longer leave stale numbers.
 - The rocker no longer stops responding after "Save to": the take is saved
