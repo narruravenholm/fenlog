@@ -78,6 +78,8 @@ via `git log`, not backfilled here.
 
 ### Fixed
 
+- Home recounts Notes / Todos / Shopping after USB (OTG) mode ends, so files
+  removed on a computer no longer leave stale numbers.
 - The rocker no longer stops responding after "Save to": the take is saved
   on a background task, and buttons are no longer dropped during SD writes.
 - Saving a take is much faster (buffered WAV write instead of ~20 s).

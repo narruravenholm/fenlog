@@ -1556,6 +1556,11 @@ void HandleStorageEvent(const storage_service::Event& event, void*)
             case storage_service::OperationPhase::kSucceeded:
                 overlay_err = entering ? overlay_runtime::ShowStorageModalUsbActive()
                                        : overlay_runtime::DismissStorageModal();
+                if (!entering) {
+                    // Files may have been added or removed on the computer: recount, so Home
+                    // does not keep showing the cached Notes / Todos / Shopping numbers.
+                    recording_archive_service::RefreshAsync();
+                }
                 break;
             case storage_service::OperationPhase::kFailed:
                 overlay_err = overlay_runtime::ShowStorageModalUsbError();
