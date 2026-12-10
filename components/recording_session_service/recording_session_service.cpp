@@ -53,7 +53,6 @@ constexpr std::array<TagOption, 5> kTagOptions = {{
     {.label_text = "Topic", .is_topic = true},
 }};
 
-constexpr int64_t kTopicCaptureWindowUs = 60LL * 1000 * 1000;
 
 struct GuardrailResult {
     bool accepted = false;
@@ -472,8 +471,8 @@ bool ConsumeTopicCaptureArmed()
 {
     const bool pending = s_topic_capture_pending;
     s_topic_capture_pending = false;
-    const int64_t armed_us = s_topic_capture_armed_us.exchange(0, std::memory_order_relaxed);
-    return pending || (armed_us != 0 && esp_timer_get_time() - armed_us < kTopicCaptureWindowUs);
+    s_topic_capture_armed_us.store(0, std::memory_order_relaxed);
+    return pending;
 }
 
 int TopicOptionIndex()
@@ -605,9 +604,12 @@ bool HandlePowerLongPressStart(const Context& context)
             return false;
         }
         s_take_origin = context.origin;
-        const int64_t armed_us = s_topic_capture_armed_us.load(std::memory_order_relaxed);
-        s_topic_capture_pending =
-            armed_us != 0 && esp_timer_get_time() - armed_us < kTopicCaptureWindowUs;
+        // A take recorded on a topic list becomes a topic of that list (no button, no timer).
+        s_topic_capture_pending = context.origin == Origin::kTopic;
+        if (s_topic_capture_pending) {
+            s_topic_capture_section.store(static_cast<int>(context.topic_section),
+                                          std::memory_order_relaxed);
+        }
     }
 
     // Capture starts before the cue, not after it: waiting for the cue to finish would

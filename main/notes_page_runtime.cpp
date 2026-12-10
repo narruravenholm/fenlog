@@ -8,6 +8,7 @@
 #include "epaper_ui/notes_page.h"
 #include "epaper_ui/select_modal.h"
 #include "esp_log.h"
+#include "feature_flags.h"
 #include "notes_page_coordinator.h"
 #include "overlay_runtime.h"
 #include "recording_archive_service.h"
@@ -344,7 +345,7 @@ void ShowEditTopicsModal(const std::string& recording_id)
         modal.items.push_back({.label_text = topic.name, .checked = checked});
         order.push_back(topic.id);
     }
-    modal.items.push_back({.label_text = "Done", .is_submit = true});
+    modal.items.push_back({.label_text = "Close", .is_submit = true});
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_edit_topics_recording_id = recording_id;
@@ -387,10 +388,16 @@ bool ShowInfoModal()
     epaper_ui::SelectModalState modal = {};
     modal.title_text = "How Notes work";
     modal.body_text =
-        "- Saved on the day you record them.\n"
-        "- The AI adds one tag from your list (Notes > tag icon, or Settings).\n"
-        "- No fitting tag? It suggests a new one: dashed border + sparkles.\n"
-        "- Open a note for the full text, time and actions.";
+        feature_flags::ServerConnected()
+            ? "- Saved on the day you record them.\n"
+              "- The AI adds one tag from your list (Notes > tag icon, or Settings).\n"
+              "- No fitting tag? It suggests a new one: dashed border + sparkles.\n"
+              "- Open a note for the full text, time and actions."
+            : "- Hold the mic and speak: Gemini writes it down, saved on today.\n"
+              "- Open a note for the full text, time and actions.\n"
+              "- Tag it yourself: open it, then Edit topics.\n"
+              "# With a server\n"
+              "- The AI tags every note and suggests new tags.";
     modal.items.push_back({"Got it"});
     {
         std::lock_guard<std::mutex> lock(s_mutex);

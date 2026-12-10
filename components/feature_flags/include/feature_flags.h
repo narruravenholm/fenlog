@@ -35,6 +35,15 @@ Flags Get();
 // Persists and applies the flags; the change handler (if any) runs afterwards.
 esp_err_t Set(const Flags& flags);
 
+// True once a Fenlog server is connected. There is no server support yet, so the device runs
+// in "Gemini key only" mode: Gemini transcribes, and every recording stays in the list it was
+// recorded in (Todos land in Unsorted, Shopping items uncategorized) -- no AI sorting, no day
+// read from the text, no tags. The server adds those.
+inline bool ServerConnected()
+{
+    return false;
+}
+
 using ChangeHandler = void (*)(const Flags& flags);
 void SetChangeHandler(ChangeHandler handler);
 

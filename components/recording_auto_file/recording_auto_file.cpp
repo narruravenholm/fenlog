@@ -58,7 +58,10 @@ RecordingTag ClassifyWithGemini(const std::string& transcript, const RecordingTa
     if (answer.find("shopping") != std::string::npos) {
         return RecordingTag::kShopping;
     }
-    return answer.find("todo") != std::string::npos ? RecordingTag::kTask : RecordingTag::kNote;
+    const bool todo = answer.find("todo") != std::string::npos ||
+                      answer.find("to-do") != std::string::npos ||
+                      answer.find("to do") != std::string::npos;
+    return todo ? RecordingTag::kTask : RecordingTag::kNote;
 }
 
 topic_service::Section SectionFor(RecordingTag tag)
@@ -187,6 +190,12 @@ void FileAsync(const std::string& recording_id,
                RecordingTag hint)
 {
     if (recording_id.empty() || transcript.empty()) {
+        return;
+    }
+    if (!feature_flags::ServerConnected()) {
+        // Gemini key only: the recording stays where it was saved (the list it was recorded
+        // in, or the one picked in "Save to"); sorting, days and tags come with a server.
+        ESP_LOGI(kTag, "Kept %s where it was recorded (no server)", recording_id.c_str());
         return;
     }
     gemini_service::RunOnWorker([recording_id, transcript, mode, hint]() {

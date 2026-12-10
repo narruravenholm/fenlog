@@ -50,6 +50,11 @@ void TimePageCoordinator::LoadFromSnapshot(const timezone_service::Snapshot& sna
             break;
         }
     }
+    for (char& ch : timezone_description_) {
+        if (ch == '_') {
+            ch = ' ';  // "Central_Europe" -> "Central Europe"
+        }
+    }
 
     const std::array<std::string, 3> date = Split3(snapshot.runtime.current_date, '-');
     year_ = date[0];

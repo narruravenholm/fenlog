@@ -175,7 +175,9 @@ LayoutState LayoutForScreen(display_service::ScreenId screen, bool todos_archive
     // Shopping: Home, Tag (Shopping topics), Info.
     const bool is_shopping = screen == display_service::ScreenId::kShopping;
     layout.show_tag = is_notes || is_shopping;
-    layout.show_info = is_todos || is_notes || is_shopping;
+    // Topic lists: Home + Info (how topics work).
+    const bool is_topics = screen == display_service::ScreenId::kSettingsTopics;
+    layout.show_info = is_todos || is_notes || is_shopping || is_topics;
     return layout;
 }
 

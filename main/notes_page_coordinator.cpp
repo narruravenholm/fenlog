@@ -124,7 +124,7 @@ std::vector<NotesPageCoordinator::TimelineGroup> NotesPageCoordinator::BuildGrou
         timeline_entry.item.body_text = has_transcription ? transcript : "Transcribing...";
         timeline_entry.full_text = has_transcription ? entry.transcript_text : "Transcribing...";
         timeline_entry.meta_text =
-            (tag_name.empty() ? std::string("No tag") : tag_name) + " - " +
+            (tag_name.empty() ? std::string() : tag_name + " \xC2\xB7 ") +
             timeline_format::FormatDateLabel(entry.metadata.created_local_date) + " " +
             timeline_format::FormatTimeLabel(entry.metadata.time_valid,
                                              entry.metadata.created_unix_seconds);

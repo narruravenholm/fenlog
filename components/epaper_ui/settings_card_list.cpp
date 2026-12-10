@@ -229,12 +229,19 @@ int SettingsCardListScroll(int origin_y, int clip_bottom, const SettingsCardList
     if (geo.empty()) {
         return 0;
     }
-    const int content_bottom = geo.back().bottom;
+    // A little air under the last block, so its note never sits on the cut line.
+    const int content_bottom = geo.back().bottom + 16;
     const int max_scroll = std::max(0, content_bottom - clip_bottom);
     UiRect rect = {};
     size_t section = 0;
     if (!FocusRect(state, geo, state.selected_index, &rect, &section)) {
         return 0;
+    }
+    // Last focus position of the whole list: scroll all the way down, so the notes under the
+    // last section can be read.
+    if (section + 1 == state.sections.size() &&
+        state.selected_index == geo[section].first_focus + FocusCount(state.sections[section]) - 1) {
+        return max_scroll;
     }
     // Keep the whole section block visible where it fits, and its note with the last rows.
     int bottom = rect.bottom() + 8;
@@ -347,7 +354,7 @@ int DrawSettingsCardList(uint8_t* framebuffer,
             if (!section.title.empty()) {
                 DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
                                    portrait_height, kMargin + 4, g.label_y - scroll,
-                                   Upper(section.title), kSectionRole, kGreyText);
+                                   Upper(section.title), kSectionRole, kBlack);  // black: grey caps are too faint
             }
             const auto selected_at = [&](int offset) {
                 return state.selected_index == g.first_focus + offset;

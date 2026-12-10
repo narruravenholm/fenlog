@@ -238,6 +238,21 @@ void SyncSelectModalStateFromFocusLocked()
     s_select_modal_state.selected_index = s_select_modal_focus.index();
 }
 
+// Index of the row that closes the select modal (Close / Cancel / Got it, or a multi-select's
+// submit row), -1 when it has none.
+int SelectModalCloseIndexLocked()
+{
+    const std::vector<epaper_ui::SelectModalItemState>& items = s_select_modal_state.items;
+    for (int index = static_cast<int>(items.size()) - 1; index >= 0; --index) {
+        const epaper_ui::SelectModalItemState& item = items[static_cast<size_t>(index)];
+        if ((s_select_modal_state.multi_select && item.is_submit) || item.label_text == "Close" ||
+            item.label_text == "Cancel" || item.label_text == "Got it") {
+            return index;
+        }
+    }
+    return -1;
+}
+
 int CurrentSelectModalIndexLocked()
 {
     return s_select_modal_focus.index() >= 0 ? s_select_modal_focus.index()
@@ -1239,13 +1254,26 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
         if (s_select_modal_state.visible) {
             result.consumed = true;
             switch (event.event) {
-                case button_service::ButtonEvent::kSingleClick:
+                case button_service::ButtonEvent::kSingleClick: {
+                    // Back gesture = the popup's Close / Cancel / Got it (multi-select: its
+                    // submit row). A popup without one (e.g. "Save to") stays open.
+                    bool back_close = false;
+                    if (button_service::IsBackGesture(event)) {
+                        const int close_index = SelectModalCloseIndexLocked();
+                        if (close_index < 0) {
+                            break;
+                        }
+                        (void)s_select_modal_focus.SetIndex(close_index);
+                        SyncSelectModalStateFromFocusLocked();
+                        s_select_modal_state.body_focused = false;
+                        back_close = true;
+                    }
                     if (button_service::IsSelectButton(event.button) &&
                         s_select_modal_state.body_focused) {
                         // The text box has no action; Down moves on to the actions.
                         break;
                     }
-                    if (button_service::IsSelectButton(event.button)) {
+                    if (button_service::IsSelectButton(event.button) || back_close) {
                         const int index = CurrentSelectModalIndexLocked();
                         const bool toggle_in_place =
                             s_select_modal_state.multi_select && index >= 0 &&
@@ -1281,6 +1309,7 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
                             before, CaptureOverlayRefreshSnapshotLocked());
                     }
                     break;
+                }
                 default:
                     break;
             }

@@ -171,11 +171,14 @@ epaper_ui::DashboardPageState DashboardPageCoordinator::BuildState() const
     state.welcome_message.title_text =
         epaper_ui::WelcomeMessageTitle(welcome_seed_ + WelcomePeriodsSinceEpoch());
 
-    // Empty archive: invite the first capture. Otherwise show the task tracker.
-    if (archive_.recording_count == 0) {
+    // No todos yet: invite the first capture (design S11 hint card). Otherwise show the
+    // task tracker.
+    if (archive_.recording_count == 0 || archive_.todo_recording_count == 0) {
         state.shows_completion_banner = true;
         state.completion_banner.icon = EmbeddedIconId::kTaskStart;
-        state.completion_banner.message_text = "Capture your first note with the mic";
+        state.completion_banner.message_text = archive_.recording_count == 0
+                                                   ? "Capture your first note with the mic"
+                                                   : "Capture your first todo with the mic";
     } else {
         state.shows_completion_banner = false;
         state.current_progress.label_text = "Todos";

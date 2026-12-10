@@ -67,7 +67,25 @@ std::vector<std::string> SplitLines(const std::string& text)
     return out;
 }
 
-// Info popup when every body line is a "- " bullet.
+// Info popup when every body line is a "- " bullet (or a "# " sub-heading).
+const std::string kHeadingMark = "\x01";
+constexpr auto kHeadingRole = design::TypographyRole::kText14Bold;
+
+bool IsHeading(const std::string& bullet)
+{
+    return !bullet.empty() && bullet[0] == kHeadingMark[0];
+}
+
+std::string Upper(std::string text)
+{
+    for (char& c : text) {
+        if (c >= 'a' && c <= 'z') {
+            c = static_cast<char>(c - 'a' + 'A');
+        }
+    }
+    return text;
+}
+
 std::vector<std::string> Bullets(const SelectModalState& state)
 {
     if (state.body_text.empty() || state.multi_select) {
@@ -75,6 +93,11 @@ std::vector<std::string> Bullets(const SelectModalState& state)
     }
     std::vector<std::string> bullets;
     for (const std::string& line : SplitLines(state.body_text)) {
+        if (line.size() >= 2 && line[0] == '#' && line[1] == ' ') {
+            // "# With a server" -- a grey caps sub-heading between bullet groups.
+            bullets.push_back(kHeadingMark + line.substr(2));
+            continue;
+        }
         if (line.size() < 2 || line[0] != '-' || line[1] != ' ') {
             return {};
         }
@@ -137,6 +160,12 @@ Geometry BuildGeometry(int portrait_height, const SelectModalState& state)
         int y = info_top + kPad + kTitleHeight + 9;
         g.detail_top = y;
         for (const std::string& bullet : bullets) {
+            if (IsHeading(bullet)) {
+                y += 2;
+                g.bullets.push_back({bullet});
+                y += 20 + 8;
+                continue;
+            }
             // 340 px of the design's 19 px text: 322 px of the 18 px font wraps the same words.
             std::vector<std::string> lines = WrapTextToWidth(kBulletRole, bullet, 322);
             y += static_cast<int>(lines.size()) * kBulletLine + 16;
@@ -381,6 +410,12 @@ void DrawSelectModal(uint8_t* framebuffer,
     if (g.info) {
         int y = g.detail_top;
         for (const std::vector<std::string>& lines : g.bullets) {
+            if (!lines.empty() && IsHeading(lines[0])) {
+                y += 2;
+                text(kPanelX + 20, y, Upper(lines[0].substr(1)), kHeadingRole, kGreyText);
+                y += 20 + 8;
+                continue;
+            }
             fill_round({kPanelX + 20, y + 9, 8, 8}, kBlack);
             for (const std::string& line : lines) {
                 text(kPanelX + 40, y, line, kBulletRole, kBlack);

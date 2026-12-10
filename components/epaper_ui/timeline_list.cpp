@@ -332,13 +332,15 @@ void DrawNoteCard(const Canvas& c, int ox, int y, const ListItemState& item, boo
             DrawDashedBorder(c, tag, 2, kBlack);
             c.Icon({tx + 6, ty + 4, 22, 22}, drawn_icons::Get(DrawnIconId::kSparkles), kBlack);
             c.Text(tag.right() + 10, ty + 6, "new tag", design::TypographyRole::kText16Bold,
-                   kGreyText);
+                   selected ? kBlack : kGreyText);
         } else {
             c.Border(tag, design::layout::kCornerRadius, 2, kBlack);
         }
         c.Text(tx + 12 + icon_w, ty + 5, item.header.tag_text, kNoteTagRole, kBlack);
     } else {
-        c.Text(tx, ty + 5, item.header.time_text, design::TypographyRole::kText16Bold, kGreyText);
+        // No grey text on the grey focus fill: it is unreadable on e-paper.
+        c.Text(tx, ty + 5, item.header.time_text, design::TypographyRole::kText16Bold,
+               selected ? kBlack : kGreyText);
     }
     if (item.header.tag_icon_asset != nullptr) {
         c.Icon({card.right() - 36, ty, 28, 28}, item.header.tag_icon_asset, kBlack);
@@ -367,7 +369,7 @@ void DrawTodoRow(const Canvas& c, int ox, int y, const ListItemState& item, bool
     if (!item.header.time_text.empty()) {
         const int w = MeasureText(kTodoTimeRole, item.header.time_text);
         c.Text(ox + 64 - w, y + 14, item.header.time_text, kTodoTimeRole,
-               alarm ? kBlack : kGreyText);
+               alarm || selected ? kBlack : kGreyText);
     }
     if (alarm) {
         c.FillRound({ox + kTodoRailX - 5, y + 20, 12, 12}, 6, kBlack);

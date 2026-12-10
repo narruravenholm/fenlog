@@ -117,10 +117,10 @@ SettingsPageCoordinator::Values BuildValues()
         if (slash != std::string::npos) {
             city = city.substr(slash + 1);
         }
-        for (char& ch : city) {
-            if (ch == '_') {
-                ch = ' ';
-            }
+    }
+    for (char& ch : city) {
+        if (ch == '_') {
+            ch = ' ';  // "Central_Europe" -> "Central Europe"
         }
     }
     const std::string clock = feature_flags::Get().clock_24h ? "24h" : "12h";

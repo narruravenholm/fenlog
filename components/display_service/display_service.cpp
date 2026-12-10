@@ -1517,7 +1517,8 @@ void DisplayTask(void*)
         if (xQueueReceive(s_command_queue, &command, wait_ticks) != pdTRUE) {
             std::lock_guard<std::mutex> lock(s_panel_mutex);
             if (!s_display_sleeping && Panel().NeedsGhostingFlush()) {
-                const esp_err_t err = RefreshCurrentScreenLocked(RefreshMode::kFull);
+                // One light/dark flash (fast waveform), not the multi-flash mode-1 drive.
+                const esp_err_t err = RefreshCurrentScreenLocked(RefreshMode::kFast);
                 if (err != ESP_OK) {
                     ESP_LOGW(kTag, "Deferred ghosting flush failed: %s", esp_err_to_name(err));
                 }
@@ -1542,6 +1543,13 @@ void DisplayTask(void*)
         }
 
         esp_err_t err = ESP_OK;
+        if (command.type == DisplayCommandType::kSetScreen &&
+            command.refresh_request.refresh_mode == RefreshMode::kPartial &&
+            command.screen != s_current_screen.load(std::memory_order_relaxed)) {
+            // A real page change: one clean light/dark flash (fast waveform). It also resets
+            // the partial budget, so no extra ghosting flush follows soon after.
+            command.refresh_request.refresh_mode = RefreshMode::kFast;
+        }
         if (command.type == DisplayCommandType::kSetScreen) {
             if (command.screen == ScreenId::kLockScreen) {
                 err = ApplyLockScreen(command.refresh_request.refresh_mode);

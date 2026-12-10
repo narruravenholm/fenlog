@@ -27,7 +27,7 @@ constexpr ArchiveAfterOption kArchiveAfterOptions[] = {
     {"60 days", 60}, {"90 days", 90}, {"Never", 0},
 };
 constexpr ArchiveAfterOption kArchiveKeepOptions[] = {
-    {"7 days", 7}, {"14 days", 14}, {"30 days", 30}, {"90 days", 90}, {"Forever", 0},
+    {"7 days", 7}, {"14 days", 14}, {"30 days", 30}, {"90 days", 90}, {"Never", 0},
 };
 enum class PendingModal : uint8_t { kNone, kAfter, kKeep };
 PendingModal s_pending_modal = PendingModal::kNone;
@@ -200,13 +200,21 @@ void ResetFocus()
     footer_runtime::SetProjectionState(projection);
 }
 
+void ShowNeedsServerToast(const char* text)
+{
+    epaper_ui::ToastState toast = {};
+    toast.visible = true;
+    toast.body_text = text;
+    (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+}
+
 esp_err_t ShowArchiveAfterModal()
 {
     epaper_ui::SelectModalState state = {};
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         state.visible = true;
-        state.title_text = "Done todos";
+        state.title_text = "Move done todos to Archive";
         const int current_days = recording_archive_service::GetArchiveAfterDays();
         state.selected_index = 0;
         for (size_t index = 0; index < std::size(kArchiveAfterOptions); ++index) {
@@ -215,6 +223,7 @@ esp_err_t ShowArchiveAfterModal()
                 state.selected_index = static_cast<int>(index);
             }
         }
+        state.items.push_back({.label_text = "Close"});
         s_archive_after_modal_active = true;
         s_pending_modal = PendingModal::kAfter;
     }
@@ -227,7 +236,7 @@ esp_err_t ShowArchiveKeepModal()
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         state.visible = true;
-        state.title_text = "Archived todos kept";
+        state.title_text = "Delete from Archive";
         const int current_days = recording_archive_service::GetArchiveKeepDays();
         for (size_t index = 0; index < std::size(kArchiveKeepOptions); ++index) {
             state.items.push_back({.label_text = kArchiveKeepOptions[index].label});
@@ -235,6 +244,7 @@ esp_err_t ShowArchiveKeepModal()
                 state.selected_index = static_cast<int>(index);
             }
         }
+        state.items.push_back({.label_text = "Close"});
         s_archive_after_modal_active = true;
         s_pending_modal = PendingModal::kKeep;
     }
@@ -264,22 +274,26 @@ void ActivateRow(FeaturesRow row)
             flags.books = !flags.books;
             break;
         case FeaturesRow::kAutoTopics:
+            if (!feature_flags::ServerConnected()) {
+                ShowNeedsServerToast("AI topics need a server");
+                return;
+            }
             flags.auto_topics = !flags.auto_topics;
             break;
         case FeaturesRow::kSuggestTags:
+            if (!feature_flags::ServerConnected()) {
+                ShowNeedsServerToast("AI topics need a server");
+                return;
+            }
             if (!flags.auto_topics) {
                 return;
             }
             flags.suggest_tags = !flags.suggest_tags;
             break;
-        case FeaturesRow::kArticles: {
+        case FeaturesRow::kArticles:
             // Articles need a Fenlog server; this firmware has none.
-            epaper_ui::ToastState toast = {};
-            toast.visible = true;
-            toast.body_text = "Articles need a server";
-            (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+            ShowNeedsServerToast("Articles need a server");
             return;
-        }
         case FeaturesRow::kArchiveAfter:
             (void)ShowArchiveAfterModal();
             return;

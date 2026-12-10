@@ -34,6 +34,7 @@ struct SettingsPageMenuState {
     std::string time_value = {};
     std::string storage_value = {};
     std::string sync_value = {};
+    bool sync_disabled = false;  // greyed: sync needs a server
     std::string topics_value = {};
     std::string about_value = {};
 

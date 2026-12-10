@@ -252,12 +252,11 @@ epaper_ui::WifiPageState WifiPageCoordinator::BuildState() const
                                 .custom_border = false,
                                 .gap_before = 14};
     state.list.sections.push_back(only);
-    // This firmware tags and files recordings with the Gemini key alone, so "Auto tags + topics"
-    // is available here (the design marks it as server-only).
+    // Gemini key only: recordings stay where they were recorded (feature_flags::ServerConnected).
     state.key_only_features = {
         {"Transcribe \xE2\x86\x92 Notes", true},
         {"Todos by day (simple)", true},
-        {"Auto tags + topics", true},
+        {"Auto tags + topics", false},
         {"Alarms on your phone", false},
         {"Articles + sync", false},
         {"Over-the-air updates", false},

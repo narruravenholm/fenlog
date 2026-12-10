@@ -10,6 +10,25 @@ via `git log`, not backfilled here.
 
 ### Changed
 
+- Gemini-only mode (no server): a take stays in the list it was recorded in;
+  todos land in Unsorted (Set day plans them), shopping items stay
+  uncategorized. AI topics, suggested tags and Sync are greyed out. Info
+  popups explain Gemini-only behaviour and list what a server adds.
+- Topics: "+ Add by voice" replaced by recording on a topic list (hint at the
+  bottom); topic pages get an Info button; hub note fits Gemini-only mode.
+- Every popup has Close and closes with the back gesture; Edit topics says
+  "Close". Back works on all Settings subpages.
+- Grey text is darker (75 % dither); Settings section titles are black;
+  focused note times are black.
+- Page changes do one clean light/dark flash (fast waveform) instead of
+  several; the ghosting flush uses the fast waveform too.
+- Time zone shows "Central Europe" (no underscore); the 24h switch applies
+  at once.
+- Features: clearer archive wording ("Move done todos to Archive", "Delete
+  from Archive"); the last row scrolls the list fully down.
+- Books empty state, Home "first todo" hint, lock screen PWR tab and mic icon
+  position match the design.
+
 - Design fidelity pass (1:1 to the Fenlog design canvas): new 14/16/18/21 px
   fonts, Notes cards with tag chips and suggested-tag style, Todos rail with
   times and bells, Shopping categories, Home rows with alarm bell, Settings as

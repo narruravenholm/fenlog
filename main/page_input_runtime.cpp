@@ -697,7 +697,7 @@ ButtonResult ApplySettingsTopicsActivateResult(
     callbacks.open_topic_actions = []() {
         (void)settings_topics_page_runtime::ShowItemActionsModal();
     };
-    callbacks.new_topic = []() { settings_topics_page_runtime::HandleNewTopicActivated(); };
+    callbacks.show_info = []() { (void)settings_topics_page_runtime::ShowInfoModal(); };
     callbacks.open_section = []() { settings_topics_page_runtime::OpenFocusedSection(); };
     settings_topics_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {
@@ -2629,6 +2629,33 @@ ButtonResult HandleButtonEventForCurrentScreen(const button_service::ButtonEvent
 {
     const display_service::ScreenId screen = display_service::GetCurrentScreen();
     ButtonResult result = HandleButtonEventForScreen(screen, event);
+
+    // Back gesture on a page without its own back handling: one level up (a Settings page ->
+    // the Settings hub, anything else -> Home). Home, lock screen and onboarding stay put.
+    if (!result.handled && button_service::IsBackGesture(event)) {
+        using display_service::ScreenId;
+        switch (screen) {
+            case ScreenId::kHome:
+            case ScreenId::kLockScreen:
+            case ScreenId::kOnboarding:
+                break;
+            case ScreenId::kSettingsStorage:
+            case ScreenId::kSettingsTodos:
+            case ScreenId::kSettingsTopics:
+            case ScreenId::kSettingsAbout:
+            case ScreenId::kWifi:
+            case ScreenId::kTime:
+                result.handled = true;
+                result.interaction_result = MakeConsumedResult(true);
+                result.footer_item = footer_runtime::FooterFocusItem::kSettings;
+                return result;
+            default:
+                result.handled = true;
+                result.interaction_result = MakeConsumedResult(true);
+                result.footer_item = footer_runtime::FooterFocusItem::kHome;
+                return result;
+        }
+    }
 
     // The Sticky footer button is uniform across pages (always opens the sticky overlay), so rather
     // than thread a per-page intent through every page's activation, handle it centrally: the shared

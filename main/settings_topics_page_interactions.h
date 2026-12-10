@@ -17,7 +17,8 @@ enum class ActivateIntent : uint8_t {
     kOpenTopicActions,
     // Hub row: opens that section's topic list.
     kOpenSection,
-    kNewTopic,
+    // Footer Info: how topics work.
+    kShowInfo,
 };
 
 struct ActivateResult {
@@ -33,7 +34,7 @@ struct ActivateCallbacks {
     std::function<void()> show_settings;
     std::function<void()> open_topic_actions;
     std::function<void()> open_section;
-    std::function<void()> new_topic;
+    std::function<void()> show_info;
 };
 
 ActivateResult HandlePrimaryActivate(const SettingsTopicsPageCoordinator& coordinator);

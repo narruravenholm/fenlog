@@ -66,7 +66,6 @@ void DrawSettingsTopicsPage(uint8_t* framebuffer,
                                                  portrait_width, portrait_height, kListTop,
                                                  kClipBottom, state.list);
     int y = card_bottom + 8;
-    int button_y = 0;
     if (state.hub) {
         // Grey note under the card, then the button.
         for (const std::string& line :
@@ -74,7 +73,6 @@ void DrawSettingsTopicsPage(uint8_t* framebuffer,
             text(kX, y, line, design::TypographyRole::kText18, kGreyText);
             y += 24;
         }
-        button_y = card_bottom + 110;
     } else {
         if (!state.suggested.empty()) {
             text(20, y, "SUGGESTED BY THE AI", design::TypographyRole::kText14Bold, kGreyText);
@@ -106,19 +104,14 @@ void DrawSettingsTopicsPage(uint8_t* framebuffer,
             }
             y -= 8;
         }
-        button_y = y + 28;
+        // New topics are recorded right here: a centred hint above the footer, no button.
+        const std::string hint = "Hold the mic and say a name to add one.";
+        const auto role = design::TypographyRole::kText18;
+        if (y + 16 < kClipBottom - 40) {
+            text((portrait_width - MeasureText(role, hint)) / 2, kClipBottom - 40, hint, role,
+                 kGreyText);
+        }
     }
-
-    // "+ Add by voice": grey button with a 2 px border, black when focused.
-    const UiRect button = {kX, std::min(button_y, kClipBottom - 52), kWidth, 52};
-    FillRoundedPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                            button, 4, state.add_selected ? kBlack : kGrey);
-    DrawRoundedPortraitBorder(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                              button, 4, 2, kBlack);
-    const std::string label = "+ Add by voice";
-    text(button.x + (button.width - MeasureText(design::TypographyRole::kBody, label)) / 2,
-         button.y + 12, label, design::TypographyRole::kBody,
-         state.add_selected ? kWhite : kBlack);
 
     DrawGlobalFooter(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                      footer_state);

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "esp_log.h"
+#include "feature_flags.h"
 #include "overlay_runtime.h"
 #include "recording_archive_service.h"
 #include "recording_session_service.h"
@@ -40,6 +41,7 @@ enum class KeyboardMode : uint8_t {
 std::mutex s_mutex;
 SettingsTopicsPageCoordinator s_coordinator = {};
 bool s_item_actions_pending = false;
+bool s_info_pending = false;  // the "How topics work" popup is open
 std::string s_item_actions_topic_id;
 std::string s_item_actions_topic_name;
 std::vector<ItemAction> s_item_actions;
@@ -77,6 +79,8 @@ footer_runtime::FooterFocusItem FooterItemForSelectedIndex(int selected_index)
             return footer_runtime::FooterFocusItem::kHome;
         case 4:
             return footer_runtime::FooterFocusItem::kSticky;
+        case 6:
+            return footer_runtime::FooterFocusItem::kInfo;
         default:
             return footer_runtime::FooterFocusItem::kNone;
     }
@@ -95,6 +99,8 @@ page_navigation::NavigationItemRole FooterRoleForFooterItem(footer_runtime::Foot
             return page_navigation::NavigationItemRole::kFooterTime;
         case footer_runtime::FooterFocusItem::kSticky:
             return page_navigation::NavigationItemRole::kFooterSticky;
+        case footer_runtime::FooterFocusItem::kInfo:
+            return page_navigation::NavigationItemRole::kFooterInfo;
         case footer_runtime::FooterFocusItem::kNone:
         case footer_runtime::FooterFocusItem::kFolder:
         case footer_runtime::FooterFocusItem::kMic:
@@ -394,6 +400,7 @@ bool ShowItemActionsModal()
             add("Pending delete", ItemAction::kPendingDelete);
             modal.selected_index = 1;
         }
+        add("Close", ItemAction::kClose);  // every popup can be closed
         s_item_actions_pending = true;
     }
     const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
@@ -413,6 +420,10 @@ bool HandleItemActionSelection(int selected_index)
     std::string topic_name;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_info_pending) {
+            s_info_pending = false;
+            return true;
+        }
         if (!s_item_actions_pending) {
             return false;
         }
@@ -461,20 +472,45 @@ bool HandleItemActionSelection(int selected_index)
     return true;
 }
 
-void HandleNewTopicActivated()
+bool CurrentTopicSection(topic_service::Section* section)
 {
-    // "+ Add by voice": the next recording becomes a tag (transcribed and shortened to a name)
-    // instead of a note.
-    topic_service::Section section = topic_service::Section::kNotes;
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_coordinator.section() < 0) {
+        return false;
+    }
+    if (section != nullptr) {
+        *section = CurrentSectionLocked();
+    }
+    return true;
+}
+
+bool ShowInfoModal()
+{
+    epaper_ui::SelectModalState modal = {};
+    modal.title_text = "How topics work";
+    modal.body_text =
+        feature_flags::ServerConnected()
+            ? "- The AI files every entry under one topic of its list.\n"
+              "- No fitting topic? It suggests a new one: dashed + sparkles. Keep or remove it.\n"
+              "- Hold the mic on a list and say a name to add a topic.\n"
+              "- Select a topic to keep, rename or delete it."
+            : "- Hold the mic on a list and say a name: it becomes a new topic.\n"
+              "- Give an entry its topic yourself: open it, then Edit topics.\n"
+              "- Select a topic to keep using or delete it.\n"
+              "# With a server\n"
+              "- The AI files every entry under a topic and suggests new ones.";
+    modal.items.push_back({"Got it"});
     {
         std::lock_guard<std::mutex> lock(s_mutex);
-        section = CurrentSectionLocked();
+        s_info_pending = true;
     }
-    recording_session_service::ArmTopicCapture(section);
-    epaper_ui::ToastState toast = {};
-    toast.visible = true;
-    toast.body_text = "Hold the mic and say the tag";
-    (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+    const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_info_pending = false;
+        return false;
+    }
+    return true;
 }
 
 [[maybe_unused]] void ShowNewTopicKeyboard()

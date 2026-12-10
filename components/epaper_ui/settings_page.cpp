@@ -59,9 +59,11 @@ void DrawSettingsPage(uint8_t* framebuffer,
     SettingsCardRow sounds = Row(3, m.sounds_on ? "On" : "Off");
     sounds.accessory = SettingsCardAccessory::kToggle;
     sounds.toggle_on = m.sounds_on;
+    SettingsCardRow sync = Row(4, m.sync_value);
+    sync.disabled = m.sync_disabled;
     list.sections.push_back({.title = "Device", .rows =
                              {Row(0, m.network_value), Row(1, m.time_value),
-                              Row(2, m.storage_value), sounds, Row(4, m.sync_value)}});
+                              Row(2, m.storage_value), sounds, sync}});
     list.sections.push_back({.title = "Content", .rows = {Row(5, m.topics_value), Row(6, "")}});
     list.sections.push_back({.title = "Help", .rows = {Row(7, m.about_value), Row(8, "")}});
     // Design S60: first section label at y 120, content cut at 712 (the HELP card ends at 716).

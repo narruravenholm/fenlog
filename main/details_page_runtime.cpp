@@ -333,7 +333,7 @@ void ShowEditTopicsModal()
         modal.items.push_back({.label_text = topic.name, .checked = checked});
         topic_id_order.push_back(topic.id);
     }
-    modal.items.push_back({.label_text = "Done", .is_submit = true});
+    modal.items.push_back({.label_text = "Close", .is_submit = true});
 
     {
         std::lock_guard<std::mutex> lock(s_mutex);

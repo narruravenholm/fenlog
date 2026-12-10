@@ -1,5 +1,7 @@
 #include "time_page_runtime.h"
 
+#include "status_bar_runtime.h"
+
 #include <climits>
 #include <mutex>
 
@@ -259,6 +261,9 @@ void ToggleClock24()
     feature_flags::Flags flags = feature_flags::Get();
     flags.clock_24h = !flags.clock_24h;
     (void)feature_flags::Set(flags);
+    // Applies at once (it is a switch, not part of Save): the status bar clock is part of the
+    // same repaint.
+    (void)status_bar_runtime::UpdateDisplayState();
     (void)UpdateDisplayStateAndRequestRefresh(display_service::RefreshMode::kPartial);
 }
 

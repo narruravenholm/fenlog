@@ -1,11 +1,17 @@
 #include "settings_topics_page_coordinator.h"
 
+#include "feature_flags.h"
+
 namespace {
 
 using page_navigation::NavigationItemRole;
 using topic_service::Section;
 
-constexpr const char* kHubNote =
+constexpr const char* kHubNoteGeminiOnly =
+    "Open a list and hold the mic to add one.\n"
+    "Give entries a topic yourself: open the\n"
+    "entry, then Edit topics.";
+constexpr const char* kHubNoteServer =
     "The AI picks from these lists. New ones\n"
     "show a sparkle until you keep or remove them.\n"
     "Also reachable via the tag icon in a section.";
@@ -101,13 +107,12 @@ epaper_ui::SettingsTopicsPageState SettingsTopicsPageCoordinator::BuildState(
 {
     epaper_ui::SettingsTopicsPageState state = {};
     state.navigation_focus_index = focus_.index();
-    state.add_selected = IsRoleFocused(NavigationItemRole::kSettingsTopicsNewTopicButton);
     const int focused = FocusedTopicIndex();
 
     if (section_ == kHub) {
         state.hub = true;
         state.title_text = "Topics";
-        state.note_text = kHubNote;
+        state.note_text = feature_flags::ServerConnected() ? kHubNoteServer : kHubNoteGeminiOnly;
         epaper_ui::SettingsCardSection card = {.title = "Per section"};
         const char* names[kHubRowCount] = {"Notes tags", "Todo topics", "Shopping categories"};
         for (int s = 0; s < kHubRowCount; ++s) {

@@ -56,12 +56,14 @@ enum class BlockedReason : uint8_t {
 //  kNote/kTask/kShopping  inside that list: saved there; the AI moves it only when the
 //           transcript clearly belongs elsewhere.
 //  kAuto    any other screen: the AI decides.
-enum class Origin : uint8_t { kAuto, kAsk, kNote, kTask, kShopping };
+// kTopic: recorded on a section's topic list -- the take becomes a new topic of `topic_section`.
+enum class Origin : uint8_t { kAuto, kAsk, kNote, kTask, kShopping, kTopic };
 
 struct Context {
     bool lock_screen_active = false;
     bool overlay_visible = false;
     Origin origin = Origin::kAuto;
+    topic_service::Section topic_section = topic_service::Section::kNotes;
 };
 
 struct Snapshot {

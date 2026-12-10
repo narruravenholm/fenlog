@@ -152,9 +152,12 @@ UiRect MicBounds(int portrait_width, int portrait_height, const GlobalFooterStat
         .focused = state.mic.selected || state.mic.active,
     };
     const UiRect measured = MicStatusBounds(0, 0, mic_state, style);
-    return {std::max(status_cell.x, status_cell.right() - measured.width),
+    // Design: the 58 px mic button ends at the 16 px page margin (x 406..464). The grid's mic
+    // cell is narrower than the button, so place it by the margin, not by the cell.
+    const int right = portrait_width - design::spacing::k16;
+    return {right - measured.width,
             status_cell.y + std::max(0, (status_cell.height - measured.height) / 2),
-            std::min(measured.width, status_cell.width),
+            measured.width,
             measured.height};
 }
 

@@ -1174,6 +1174,14 @@ recording_session_service::Context BuildRecordingSessionContext()
             case display_service::ScreenId::kShopping:
                 context.origin = Origin::kShopping;
                 break;
+            case display_service::ScreenId::kSettingsTopics:
+                // A section's topic list: the take becomes a new topic there (the hub has no
+                // section, so it is filed like anywhere else).
+                context.origin =
+                    settings_topics_page_runtime::CurrentTopicSection(&context.topic_section)
+                        ? Origin::kTopic
+                        : Origin::kAuto;
+                break;
             default:
                 context.origin = Origin::kAuto;
                 break;

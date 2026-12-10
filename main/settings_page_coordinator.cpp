@@ -62,6 +62,7 @@ epaper_ui::SettingsPageState SettingsPageCoordinator::BuildState() const
     state.menu.time_value = values_.time;
     state.menu.storage_value = values_.storage;
     state.menu.sync_value = values_.sync;
+    state.menu.sync_disabled = !feature_flags::ServerConnected();
     state.menu.topics_value = values_.topics;
     state.menu.about_value = values_.about;
     return state;

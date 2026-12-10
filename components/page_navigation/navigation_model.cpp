@@ -183,10 +183,10 @@ NavigationModel BuildSettingsTopicsPageNavigationModel(int topic_count)
         AddItem(model, NavigationItemSection::kSettingsTopicsPageControls,
                 NavigationItemRole::kSettingsTopicsTopicRow, index);
     }
-    AddItem(model, NavigationItemSection::kSettingsTopicsPageControls,
-            NavigationItemRole::kSettingsTopicsNewTopicButton, 0);
-    // No Back button (design S67/S96/S97): the back gesture leaves the page.
+    // No Back button (design S67/S96/S97): the back gesture leaves the page. New topics are
+    // recorded with the mic on the page itself; the footer has Home + Info.
     AddFooterItems(model, /*is_home_screen=*/false);
+    AddItem(model, NavigationItemSection::kFooter, NavigationItemRole::kFooterInfo, 6);
     return model;
 }
 

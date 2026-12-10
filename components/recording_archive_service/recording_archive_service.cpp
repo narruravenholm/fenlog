@@ -1,4 +1,5 @@
 #include "recording_archive_service.h"
+#include "feature_flags.h"
 #include "todo_schedule.h"
 
 #include <array>
@@ -647,7 +648,9 @@ esp_err_t SaveTranscriptOnMountedFilesystem(const char* mount_point, void* conte
         metadata.has_transcript = true;
         metadata.pending_transcription = false;
         metadata.last_transcription_error.clear();
-        if (metadata.tag == RecordingTag::kTask && !metadata.schedule_set_by_user) {
+        // Gemini key only: todos stay Unsorted until the day is set by hand (Set day).
+        if (feature_flags::ServerConnected() && metadata.tag == RecordingTag::kTask &&
+            !metadata.schedule_set_by_user) {
             ApplyScheduleFromText(&metadata, save->transcript);
         }
         const std::string updated_json = SerializeMetadata(metadata);
@@ -989,7 +992,8 @@ esp_err_t MutateMetadataOnMountedFilesystem(const char* mount_point, void* conte
         // A recording filed as a todo after its transcript exists (recording_auto_file) still
         // needs its day/alarm read from what was said -- otherwise every such todo is Unsorted.
         std::string transcript;
-        if (became_task && metadata.has_transcript && !metadata.schedule_set_by_user &&
+        if (feature_flags::ServerConnected() && became_task && metadata.has_transcript &&
+            !metadata.schedule_set_by_user &&
             ReadTextFile(base_path + ".txt", &transcript)) {
             ApplyScheduleFromText(&metadata, transcript);
         }

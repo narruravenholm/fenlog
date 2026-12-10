@@ -490,7 +490,7 @@ void DrawLockScreen(uint8_t* framebuffer,
 
     // PWR hint tab: a short black bar on the right edge, next to the power key.
     FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                     {portrait_width - 4, 76, 4, 44}, design::color::kBlack);
+                     {portrait_width - 4, 54, 4, 88}, design::color::kBlack);  // 2x the design, level with the key
 
     const EmbeddedImageAsset* bottom_icon = project_assets::GetIcon(
         state.for_shutdown ? EmbeddedIconId::kPower : EmbeddedIconId::kLock);

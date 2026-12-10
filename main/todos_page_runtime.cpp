@@ -7,6 +7,7 @@
 #include "epaper_ui/select_modal.h"
 #include "epaper_ui/todos_page.h"
 #include "esp_log.h"
+#include "feature_flags.h"
 #include "overlay_runtime.h"
 #include "recording_archive_service.h"
 #include "shared_page_interactions.h"
@@ -369,13 +370,22 @@ bool ShowInfoModal()
         std::lock_guard<std::mutex> lock(s_mutex);
         s_item_actions.clear();
         modal.title_text = "How Todos work";
-        modal.body_text =
-            "- Say the day: \"tomorrow buy milk and vacuum\" = 2 todos for tomorrow.\n"
-            "- Say \"remind me at 2 pm\" = alarm. Say \"quiet\" for no sound.\n"
-            "- Loud or quiet per todo. Alarm on/off anytime in the todo popup.\n"
-            "- No day found -> Unsorted. Open it and set the day by voice.\n"
+        const std::string done_line =
             "- Done = grey. Archived after 1 day, deleted for good after " +
             std::to_string(recording_archive_service::GetArchiveKeepDays()) + " days.";
+        modal.body_text =
+            feature_flags::ServerConnected()
+                ? "- Say the day: \"tomorrow buy milk and vacuum\" = 2 todos for tomorrow.\n"
+                  "- Say \"remind me at 2 pm\" = alarm. Say \"quiet\" for no sound.\n"
+                  "- Loud or quiet per todo. Alarm on/off anytime in the todo popup.\n"
+                  "- No day found -> Unsorted. Open it and set the day by voice.\n" +
+                      done_line
+                : "- Hold the mic and speak: the todo lands in Unsorted.\n"
+                  "- Open it and pick Set day to plan it.\n" +
+                      done_line +
+                      "\n# With a server\n"
+                      "- Say the day and time (\"tomorrow at 2 pm\") and it is planned "
+                      "for you.";
         AddAction(&modal, "Got it", ItemAction::kClose);
         SetPendingLocked(PendingModal::kInfo);
     }
@@ -451,6 +461,7 @@ bool ShowItemActionsModal()
             }
             AddAction(&modal, "View details", ItemAction::kViewDetails);
             AddAction(&modal, "Delete", ItemAction::kDelete);
+            AddAction(&modal, "Close", ItemAction::kClose);
         }
         modal.selected_index = 0;
         SetPendingLocked(PendingModal::kItem);
@@ -492,6 +503,9 @@ bool ShowSetDayModal()
             s_item_actions.push_back(ItemAction::kClearDay);
             s_set_day_offsets.push_back(-1);
         }
+        modal.items.push_back({"Close"});
+        s_item_actions.push_back(ItemAction::kClose);
+        s_set_day_offsets.push_back(-1);
         SetPendingLocked(PendingModal::kSetDay);
     }
     return PresentModal(modal);

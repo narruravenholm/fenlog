@@ -8,6 +8,7 @@
 #include "epaper_ui/notes_page.h"
 #include "epaper_ui/select_modal.h"
 #include "esp_log.h"
+#include "feature_flags.h"
 #include "shopping_page_coordinator.h"
 #include "overlay_runtime.h"
 #include "recording_archive_service.h"
@@ -227,9 +228,15 @@ bool ShowInfoModal()
     epaper_ui::SelectModalState modal = {};
     modal.title_text = "How Shopping works";
     modal.body_text =
-        "- Say \"add oat milk\" \xE2\x80\x93 the AI files it under the right category.\n"
-        "- Categories are made by the AI. Change them with the tag button.\n"
-        "- Ticked items are greyed and removed after 1 day.";
+        feature_flags::ServerConnected()
+            ? "- Say \"add oat milk\" \xE2\x80\x93 the AI files it under the right category.\n"
+              "- Categories are made by the AI. Change them with the tag button.\n"
+              "- Ticked items are greyed and removed after 1 day."
+            : "- Hold the mic and say what to buy: it lands under Other.\n"
+              "- Select an item to tick it off. Ticked items are greyed and removed "
+              "after 1 day.\n"
+              "# With a server\n"
+              "- The AI files every item under the right category.";
     modal.items.push_back({"Got it"});
     modal.top_y = 120;  // design S95i
     {

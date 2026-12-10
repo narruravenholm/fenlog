@@ -88,16 +88,23 @@ epaper_ui::SettingsTodosPageState SettingsTodosPageCoordinator::BuildState(
     reading.note = "Both on: Reading shows Articles | Books tabs.\nOne on: it opens that list directly.";
     state.list.sections.push_back(std::move(reading));
 
+    // The AI sorts into topics and suggests tags only with a server: grey and off without one.
+    const bool server = feature_flags::ServerConnected();
     SettingsCardSection ai = {.title = "AI"};
-    ai.rows.push_back(Toggle("Auto topics + tags", f.auto_topics));
-    ai.rows.push_back(Toggle("Suggest new tags", f.suggest_tags && f.auto_topics, !f.auto_topics));
+    ai.rows.push_back(Toggle("Auto topics + tags", server && f.auto_topics, !server));
+    ai.rows.push_back(Toggle("Suggest new tags", server && f.suggest_tags && f.auto_topics,
+                             !server || !f.auto_topics));
+    if (!server) {
+        ai.note = "Needs a server. With the Gemini key\nyou pick topics yourself.";
+    }
     state.list.sections.push_back(std::move(ai));
 
     SettingsCardSection archive = {.title = "Archive"};
-    archive.rows.push_back(
-        {.label = "Done todos", .value = FeaturesDaysText(values.archive_after_days, true)});
-    archive.rows.push_back({.label = "Archived todos kept",
-                            .value = FeaturesDaysText(values.archive_keep_days, false)});
+    archive.rows.push_back({.label = "Move done todos to Archive",
+                            .value = FeaturesDaysText(values.archive_after_days, true)});
+    archive.rows.push_back({.label = "Delete from Archive",
+                            .value = FeaturesDaysText(values.archive_keep_days, true)});
+    archive.note = "Done todos stay in the list, then move to\nTodos > Archive, then are deleted.";
     state.list.sections.push_back(std::move(archive));
     return state;
 }

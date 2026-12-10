@@ -1,7 +1,10 @@
 #include "epaper_ui/book_list_page.h"
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
+#include "project_assets.h"
 #include "render_utils.h"
 
 namespace epaper_ui {
@@ -44,6 +47,69 @@ Layout BuildLayout(int portrait_width, int portrait_height)
     return {.books_list = SelectListPanelBounds(page_x, list_y, ListStyle(page_width, panel_height))};
 }
 
+// Design S53 "Books - empty": framed card with a USB icon and the four OTG steps.
+struct Segment {
+    const char* text;
+    bool bold;
+};
+
+void DrawBooksEmpty(uint8_t* fb, int rw, int rh, int pw, int ph)
+{
+    const auto text = [&](int x, int y, const std::string& value, design::TypographyRole role,
+                          uint8_t tone) {
+        DrawTypographyText(fb, rw, rh, pw, ph, x, y, value, role, tone);
+    };
+    const auto centred = [&](int y, const std::string& value, design::TypographyRole role,
+                             uint8_t tone) {
+        text(16 + (448 - MeasureText(role, value)) / 2, y, value, role, tone);
+    };
+    const UiRect frame = {16, 139, 448, 571};
+    DrawRoundedPortraitBorder(fb, rw, rh, pw, ph, frame, design::layout::kCornerRadius, 2,
+                              design::color::kBlack);
+    const EmbeddedImageAsset* usb = project_assets::GetIcon(EmbeddedIconId::kUsbStorage);
+    if (usb != nullptr) {
+        DrawScaledPortraitMonoAsset(fb, rw, rh, pw, ph, {218, 172, 44, 44}, usb,
+                                    design::color::kBlack);
+    }
+    centred(228, "No books yet", design::TypographyRole::kLabelMediumBold, design::color::kBlack);
+    centred(266, "Add books from a computer:", design::TypographyRole::kText21,
+            design::color::kBlack);
+    FillPortraitRect(fb, rw, rh, pw, ph, {40, 310, 400, 1}, design::color::kBlack);
+
+    // Arrows use the font's arrow glyph (NormalizeText); bold parts as in the design.
+    static const std::vector<std::vector<Segment>> kSteps[] = {
+        {{{"Settings \xE2\x86\x92 Storage \xE2\x86\x92 ", false}, {"Enable OTG", true}}},
+        {{{"Connect to a computer via USB-C", false}}},
+        {{{"Copy ", false}, {".txt", true}, {" files into the ", false}, {"books", true}},
+         {{"folder on the SD card", false}}},
+        {{{"Eject the drive, then ", false}, {"Disable OTG", true}},
+         {{"mode", true}}},
+    };
+    static constexpr int kStepTop[] = {334, 396, 458, 544};
+    for (int i = 0; i < 4; ++i) {
+        const int top = kStepTop[i];
+        FillRoundedPortraitRect(fb, rw, rh, pw, ph, {40, top, 32, 32},
+                                design::layout::kCornerRadius, design::color::kBlack);
+        const std::string number = std::to_string(i + 1);
+        text(40 + (32 - MeasureText(design::TypographyRole::kText21Bold, number)) / 2, top + 3,
+             number, design::TypographyRole::kText21Bold, design::color::kWhite);
+        int y = top + 2;
+        for (const std::vector<Segment>& line : kSteps[i]) {
+            int x = 86;
+            for (const Segment& segment : line) {
+                // 21 px: the small fonts carry the arrow glyph (design 22 px).
+                const auto role = segment.bold ? design::TypographyRole::kText21Bold
+                                               : design::TypographyRole::kText21;
+                text(x, y, segment.text, role, design::color::kBlack);
+                x += MeasureText(role, segment.text);
+            }
+            y += 28;
+        }
+    }
+    centred(686, "Only .txt files \xC2\xB7 folders are OK", design::TypographyRole::kText18,
+            design::color::kTextSecondary);
+}
+
 }  // namespace
 
 UiRect BookListListBounds(int portrait_width, int portrait_height, const BookListPageState&)
@@ -76,26 +142,7 @@ void DrawBookListPage(uint8_t* framebuffer,
                        title_x, title_y, state.title_text, kTitleRole, design::color::kBlack);
 
     if (state.show_empty) {
-        // Design "Books - empty": how to get books onto the card over USB (OTG).
-        static constexpr const char* kSteps[] = {
-            "1. Plug the device into a computer",
-            "   with USB.",
-            "2. Settings > Storage > USB mode.",
-            "3. Copy .txt files into the Books",
-            "   folder (subfolders work too).",
-            "4. Leave USB mode - they show here.",
-        };
-        int y = layout.books_list.y + 16;
-        DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
-                           title_x, y, "No books yet", design::TypographyRole::kLabelLargeBlack,
-                           design::color::kBlack);
-        y += LineHeight(design::TypographyRole::kLabelLargeBlack) + 16;
-        for (const char* line : kSteps) {
-            DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width,
-                               portrait_height, title_x, y, line,
-                               design::TypographyRole::kLabelSmall, design::color::kBlack);
-            y += LineHeight(design::TypographyRole::kLabelSmall) + 4;
-        }
+        DrawBooksEmpty(framebuffer, raw_width, raw_height, portrait_width, portrait_height);
     } else {
         DrawSelectList(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                        layout.books_list.x, layout.books_list.y, state.books_list,

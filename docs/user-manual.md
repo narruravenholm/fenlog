@@ -111,18 +111,19 @@ This is the core interaction:
 3. **Release the Record button.** You'll hear a stop cue and the
    recording is saved. Recordings are never played back on the device.
 4. **Where it goes** depends on the screen you recorded on:
-   - **Notes, Todos or Shopping** — it is saved right there. The AI only
-     moves it when it clearly belongs elsewhere (e.g. "buy oat milk" said on
-     Notes lands on Shopping).
+   - **Notes, Todos or Shopping** — it is saved right there and stays
+     there. A todo lands under **Unsorted**; pick **Set day** to plan it.
+     Shopping items land under **Other**. (With a Fenlog server the AI also
+     moves takes that clearly belong elsewhere and reads the day and time
+     from what you said.)
    - **Home** — a **Save to** popup asks: **Note**, **Todo**, **Shopping** or
      **Discard** (throws it away). Your pick is final.
    - **Any other screen** — the AI decides between Note, Todo and Shopping.
-   - Right after **+ Add by voice** in the tag lists (within a minute), the
-     take becomes a new tag instead (see [Topics](#topics)).
+   - **On a topic list** (Settings > Topics > Notes, Todos or Shopping) —
+     the take becomes a new topic in that list (see [Topics](#topics)).
 5. **Transcription.** With WiFi and a Gemini key, Fenlog transcribes the
    recording in the background (a brief "Transcribing recording..."
-   message). A todo gets its day and alarm from what you said ("tomorrow at
-   9"). Without a key, a simple word rule sorts recordings started outside a
+   message). Without a key, a simple word rule sorts recordings started outside a
    list ("remind me", "ich muss" → Todo; "buy", "einkaufen" → Shopping).
 
 **If you're offline when you record**, the clip still saves to the SD
@@ -364,9 +365,8 @@ Settings is a hub, like a phone's settings app: a scrolling list of cards
   device makes no clicks, lock/unlock or popup sounds (error sounds and the
   recording start/stop cues still play). Sounds are off by default.
 - **Topics** — create, rename, and delete topics.
-- **Sync** — shows "no server". Opens the Sync page, which lists what a
-  server would sync; without a server everything there is greyed out and
-  your recordings stay on the device.
+- **Sync** — greyed out and shows "no server": sync needs a Fenlog server.
+  Your recordings stay on the device.
 - **Features** — a checklist of the optional parts of the app: Todos, Todo
   alarms, Shopping, Follow up, Books and Suggest new tags. Untick one and
   select **Done** to switch it off. Notes is always on. With Todos off the
@@ -423,11 +423,19 @@ clock.
 
 ### Todos
 
-**Archive todos after** — how many days a completed Todo stays in the
-active list before auto-archiving (see [Archiving completed
+**Move done todos to Archive** — how many days a completed Todo stays in
+the active list before it moves to the Archive (see [Archiving completed
 Todos](#archiving-completed-todos)). Choices are 1, 3, 7, 14, 30, 60, or
 90 days, or **Never** to turn off automatic archiving entirely. Default is
-1 day. Archived todos are deleted for good 14 days after archiving.
+1 day.
+
+**Delete from Archive** — how many days archived todos are kept before
+they are deleted for good (7, 14, 30 or 90 days, or **Never**). Default is
+14 days.
+
+**AI: Auto topics + tags / Suggest new tags** — greyed out without a Fenlog
+server; with only a Gemini key you give entries a topic yourself (open the
+entry, then **Edit topics**).
 
 ### About
 
@@ -449,8 +457,9 @@ thought](#recording-a-thought).
 Each row shows the tag and how many entries use it, or "suggested" (added
 by the AI, not confirmed yet) or "pending delete".
 
-- **+ Add by voice** — then hold the mic within a minute and say the tag;
-  that take becomes a new tag instead of a note.
+- **Add a topic by voice** — open Notes, Todos or Shopping here, hold the
+  mic and say the name; that take becomes a new topic in that list. The
+  **i** button in the footer explains how topics work.
 - Select a **suggested** tag: **Keep** (the AI uses it from now on) or
   **Remove**.
 - Select a **used** tag: **Keep using**, **Rename** (keyboard) or

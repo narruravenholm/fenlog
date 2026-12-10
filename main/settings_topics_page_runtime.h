@@ -7,6 +7,7 @@
 #include "footer_runtime.h"
 #include "page_action_result.h"
 #include "settings_topics_page_interactions.h"
+#include "topic_service.h"
 
 namespace settings_topics_page_runtime {
 
@@ -38,10 +39,10 @@ bool ShowItemActionsModal();
 // unless this page's own action modal was the one open.
 bool HandleItemActionSelection(int selected_index);
 
-// Called when "New Topic" is activated -- opens the keyboard, empty. Voice-created topics are
-// created via the normal recording flow's "Save recording as" menu instead (see the "Topic"
-// option added to recording_session_service::TagOptions), not from this screen.
-void HandleNewTopicActivated();
+// Footer Info: "How topics work" popup (Gemini key only vs. with a server).
+bool ShowInfoModal();
+// The section whose topic list is open; false on the hub. A recording made here becomes a topic.
+bool CurrentTopicSection(topic_service::Section* section);
 // Called once the Topics delete-confirm card modal's "Delete" action fires. Returns false if
 // there was no pending delete.
 bool DeleteConfirmedTopic();

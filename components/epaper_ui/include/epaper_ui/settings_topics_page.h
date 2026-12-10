@@ -12,7 +12,7 @@
 namespace epaper_ui {
 
 // Design S67 "Topics" (hub: one row per section) and S96/S97 "<Section> topics" (the topics of
-// one section: a "USED BY THE AI" card, "SUGGESTED BY THE AI" dashed rows, "+ Add by voice").
+// one section: a "USED BY THE AI" card, "SUGGESTED BY THE AI" dashed rows, a "hold the mic" hint).
 struct SettingsTopicsSuggestedRow {
     std::string label = {};
     std::string value = {};
@@ -31,7 +31,6 @@ struct SettingsTopicsPageState {
     std::vector<SettingsTopicsSuggestedRow> suggested = {};
     // Focus over suggested rows (index into `suggested`), -1 = none.
     int selected_suggested = -1;
-    bool add_selected = false;
 
     bool operator==(const SettingsTopicsPageState& other) const = default;
 };
