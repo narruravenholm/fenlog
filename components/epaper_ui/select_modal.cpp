@@ -499,6 +499,14 @@ void DrawSelectModal(uint8_t* framebuffer,
             fill_round(row, kBlack);
         }
         int label_x = row.x + 12;
+        if (state.multi_select && item.is_submit) {
+            // The closing row looks like every other popup's Close: X icon + label.
+            icon({row.x + 10, row.y + 7, 28, 28}, ActionIcon(item.label_text), ink);
+            text(row.x + 48, row.y + (kRowHeight - LineHeight(kRowRole)) / 2,
+                 FitLabelText(kRowRole, item.label_text, row.right() - row.x - 48 - 44), kRowRole,
+                 ink);
+            continue;
+        }
         if (state.multi_select) {
             // S31: 26/600 labels at x 65.
             const auto role = design::TypographyRole::kLabelMedium;

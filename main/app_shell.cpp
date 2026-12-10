@@ -1249,6 +1249,8 @@ void HandleRecordingEvent(const recording_service::Event& event, void*)
     }
 }
 
+void DrainTranscriptionQueue(int pending);
+
 void HandleTranscriptionEvent(const transcription_service::Event& event, void*)
 {
     ESP_LOGI(kTag,
@@ -1264,6 +1266,9 @@ void HandleTranscriptionEvent(const transcription_service::Event& event, void*)
                  : event.snapshot.last_error_code.c_str(),
              static_cast<unsigned>(event.snapshot.last_transcript.size()));
     recording_session_service::HandleTranscriptionEvent(event);
+    if (!event.snapshot.request_in_flight) {
+        DrainTranscriptionQueue(recording_archive_service::GetSnapshot().pending_transcription_count);
+    }
 }
 
 void HandleRecordingSessionEvent(const recording_session_service::Event& event, void*)
@@ -2085,9 +2090,21 @@ void InitTimezoneService()
     }
 }
 
+// Takes recorded while another was transcribing wait as "pending": start the queue as soon as
+// the transcriber is free (and Gemini is reachable), so every take is transcribed in turn.
+void DrainTranscriptionQueue(int pending)
+{
+    if (pending > 0 && s_wifi_connected.load(std::memory_order_relaxed) &&
+        s_gemini_ready.load(std::memory_order_relaxed) && power_runtime::SyncAllowed() &&
+        !transcription_service::GetSnapshot().request_in_flight) {
+        (void)transcription_retry_service::RetryPending();
+    }
+}
+
 void HandleRecordingArchiveEvent(const recording_archive_service::Event& event, void*)
 {
     const int pending = event.snapshot.pending_transcription_count;
+    DrainTranscriptionQueue(pending);
     if (s_last_status_bar_pending_transcription_count.exchange(pending, std::memory_order_relaxed) !=
         pending) {
         const esp_err_t status_bar_err =

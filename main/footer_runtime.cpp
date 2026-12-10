@@ -1,4 +1,5 @@
 #include "footer_runtime.h"
+#include "feature_flags.h"
 
 #include <string>
 
@@ -90,7 +91,7 @@ bool LayoutStateEquals(const LayoutState& lhs, const LayoutState& rhs)
            lhs.show_time == rhs.show_time && lhs.show_folder == rhs.show_folder &&
            lhs.show_mic == rhs.show_mic && lhs.show_sticky == rhs.show_sticky &&
            lhs.show_archive == rhs.show_archive && lhs.show_info == rhs.show_info &&
-           lhs.show_tag == rhs.show_tag &&
+           lhs.show_tag == rhs.show_tag && lhs.tag_disabled == rhs.tag_disabled &&
            lhs.archive_active == rhs.archive_active;
 }
 
@@ -175,6 +176,8 @@ LayoutState LayoutForScreen(display_service::ScreenId screen, bool todos_archive
     // Shopping: Home, Tag (Shopping topics), Info.
     const bool is_shopping = screen == display_service::ScreenId::kShopping;
     layout.show_tag = is_notes || is_shopping;
+    // Categories are set by the AI on a server; with Gemini only they stay unsorted.
+    layout.tag_disabled = is_shopping && !feature_flags::ServerConnected();
     // Topic lists: Home + Info (how topics work).
     const bool is_topics = screen == display_service::ScreenId::kSettingsTopics;
     layout.show_info = is_todos || is_notes || is_shopping || is_topics;
@@ -225,6 +228,7 @@ epaper_ui::GlobalFooterState BuildState()
 
     state.tag.visible = layout.show_tag;
     state.tag.icon = FooterIcon(FooterFocusItem::kTag);
+    state.tag.disabled = layout.tag_disabled;
 
     state.mic.visible = layout.show_mic;
     state.mic.idle_icon = project_assets::GetIcon(EmbeddedIconId::kMicOff);

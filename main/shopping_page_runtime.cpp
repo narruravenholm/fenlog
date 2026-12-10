@@ -232,7 +232,7 @@ bool ShowInfoModal()
             ? "- Say \"add oat milk\" \xE2\x80\x93 the AI files it under the right category.\n"
               "- Categories are made by the AI. Change them with the tag button.\n"
               "- Ticked items are greyed and removed after 1 day."
-            : "- Hold the mic and say what to buy: it lands under Other.\n"
+            : "- Hold the mic and say what to buy: it is added to the list.\n"
               "- Select an item to tick it off. Ticked items are greyed and removed "
               "after 1 day.\n"
               "# With a server\n"

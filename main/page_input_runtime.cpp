@@ -1,4 +1,5 @@
 #include "page_input_runtime.h"
+#include "feature_flags.h"
 
 #include "epaper_ui/toast.h"
 
@@ -1760,7 +1761,16 @@ ButtonResult ApplyShoppingActivateResult(const shopping_page_interactions::Activ
     };
     // FN on an item ticks it off; Tag opens Shopping topics (footer route), Info is a popup.
     callbacks.open_item_actions = []() { (void)shopping_page_runtime::ToggleSelectedItem(); };
-    callbacks.open_tags = [&result]() { result.footer_item = footer_runtime::FooterFocusItem::kTag; };
+    callbacks.open_tags = [&result]() {
+        if (!feature_flags::ServerConnected()) {
+            epaper_ui::ToastState toast = {};
+            toast.visible = true;
+            toast.body_text = "Categories need a server";
+            (void)overlay_runtime::ShowToastForDuration(toast, 2500);
+            return;
+        }
+        result.footer_item = footer_runtime::FooterFocusItem::kTag;
+    };
     callbacks.show_info = []() { (void)shopping_page_runtime::ShowInfoModal(); };
     shopping_page_interactions::ApplyPrimaryActivateResult(activation, callbacks);
     if (result.footer_item != footer_runtime::FooterFocusItem::kNone) {

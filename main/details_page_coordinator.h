@@ -7,6 +7,7 @@
 
 #include "epaper_ui/details_page.h"
 #include "page_navigation/navigation_model.h"
+#include "topic_service.h"
 #include "page_navigation/roving_focus.h"
 #include "recording_archive_service.h"
 
@@ -45,6 +46,8 @@ public:
     // otherwise offers to transcribe it.
     bool has_transcript() const { return has_transcript_; }
     const std::vector<std::string>& topic_ids() const { return topic_ids_; }
+    // Which topic list fits this entry (its record type).
+    topic_service::Section topic_section() const { return topic_section_; }
     // Updates the in-memory topic_ids after a successful save, so re-opening "Edit topics"
     // without leaving the page shows the just-saved state rather than the stale one.
     void SetTopicIds(std::vector<std::string> topic_ids) { topic_ids_ = std::move(topic_ids); }
@@ -76,6 +79,7 @@ private:
     bool has_transcript_ = false;
     bool has_audio_file_ = false;
     std::vector<std::string> topic_ids_ = {};
+    topic_service::Section topic_section_ = topic_service::Section::kNotes;
     std::string last_transcription_error_ = {};
 };
 

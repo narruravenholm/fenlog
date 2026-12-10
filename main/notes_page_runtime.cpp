@@ -13,6 +13,7 @@
 #include "overlay_runtime.h"
 #include "recording_archive_service.h"
 #include "shared_page_interactions.h"
+#include "topic_edit_runtime.h"
 #include "topic_service.h"
 #include "ui_refresh_runtime.h"
 
@@ -42,10 +43,6 @@ std::vector<ItemAction> s_item_actions = {};
 // View details opens another screen, so (like Back) it's deferred: the selection stashes the id
 // and app_shell polls ConsumePendingViewDetails() after the submit chain.
 std::string s_pending_view_details_id = {};
-// "Edit topics" multi-select: recording and the topic id per modal row.
-bool s_edit_topics_pending = false;
-std::string s_edit_topics_recording_id = {};
-std::vector<std::string> s_edit_topics_ids = {};
 std::vector<std::string> s_item_topic_ids = {};
 
 void AdvanceInteractionGenerationLocked()
@@ -323,64 +320,17 @@ bool HandleItemActionSelection(int selected_index)
 
 void ShowEditTopicsModal(const std::string& recording_id)
 {
-    const topic_service::Snapshot snapshot = topic_service::GetSnapshot();
-    if (snapshot.topics.empty()) {
-        epaper_ui::ToastState toast = {};
-        toast.visible = true;
-        toast.body_text = "No tags yet - add one with the tag button";
-        (void)overlay_runtime::ShowToastForDuration(toast, 2500);
-        return;
-    }
     std::vector<std::string> current;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         current = s_item_topic_ids;
     }
-    epaper_ui::SelectModalState modal = {};
-    modal.multi_select = true;
-    modal.title_text = "Edit topics";
-    std::vector<std::string> order;
-    for (const topic_service::Topic& topic : snapshot.topics) {
-        const bool checked = std::find(current.begin(), current.end(), topic.id) != current.end();
-        modal.items.push_back({.label_text = topic.name, .checked = checked});
-        order.push_back(topic.id);
-    }
-    modal.items.push_back({.label_text = "Close", .is_submit = true});
-    {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        s_edit_topics_recording_id = recording_id;
-        s_edit_topics_ids = std::move(order);
-        s_edit_topics_pending = true;
-    }
-    const esp_err_t err = overlay_runtime::ShowSelectModal(modal);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        s_edit_topics_pending = false;
-        ESP_LOGW(kTag, "Show edit topics modal failed: %s", esp_err_to_name(err));
-    }
+    (void)topic_edit_runtime::Show(recording_id, current, topic_service::Section::kNotes);
 }
 
 bool HandleTopicsSelectionSubmit(const std::vector<bool>& checked_items)
 {
-    std::string recording_id;
-    std::vector<std::string> order;
-    {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        if (!s_edit_topics_pending) {
-            return false;
-        }
-        s_edit_topics_pending = false;
-        recording_id.swap(s_edit_topics_recording_id);
-        order.swap(s_edit_topics_ids);
-    }
-    std::vector<std::string> selected;
-    for (size_t index = 0; index < order.size() && index < checked_items.size(); ++index) {
-        if (checked_items[index]) {
-            selected.push_back(order[index]);
-        }
-    }
-    (void)recording_archive_service::SetRecordingTopics(recording_id, selected);
-    return true;
+    return topic_edit_runtime::HandleSubmit(checked_items);
 }
 
 bool ShowInfoModal()

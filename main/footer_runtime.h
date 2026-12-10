@@ -38,6 +38,7 @@ struct LayoutState {
     bool show_archive = false;
     bool show_info = false;
     bool show_tag = false;
+    bool tag_disabled = false;  // Shopping categories without a server
     // Archive button reads as "on" while the page shows its archive view.
     bool archive_active = false;
 };

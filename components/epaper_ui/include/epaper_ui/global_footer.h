@@ -27,6 +27,7 @@ enum class GlobalFooterItemId : uint8_t {
 struct FooterButtonState {
     bool visible = false;
     bool selected = false;
+    bool disabled = false;  // drawn grey (the feature needs a server)
     const EmbeddedImageAsset* icon = nullptr;
     // Small numeric badge overlaid on this button's icon (e.g. a pending-work count).
     bool shows_badge = false;

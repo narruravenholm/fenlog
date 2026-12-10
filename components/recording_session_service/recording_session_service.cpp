@@ -29,6 +29,8 @@ constexpr const char* kStartCueStatus = "Starting recording";
 constexpr const char* kStopCueStatus = "Finishing recording";
 constexpr const char* kSavingStatus = "Saving recording";
 constexpr const char* kTranscribingStatus = "Transcribing recording";
+// Saved while another take was still being transcribed; the retry queue picks it up next.
+constexpr const char* kQueuedStatus = "Saved - transcribes next";
 constexpr const char* kSavedWithoutTranscriptStatus =
     "Recording saved without transcription";
 constexpr const char* kDiscardedStatus = "Recording discarded";
@@ -65,6 +67,8 @@ EventHandler s_event_handler = nullptr;
 void* s_event_context = nullptr;
 bool s_initialized = false;
 Snapshot s_snapshot = {};
+// True while a take started here (live or re-transcribe) is with the transcriber.
+bool s_live_transcribing = false;
 std::string s_pending_recording_id = {};
 // Where the current take was started, and how its transcript is filed afterwards.
 Origin s_take_origin = Origin::kAuto;
@@ -187,7 +191,10 @@ BlockedReason EvaluateBlockedReason(const Context& context)
     if (!recording_service::IsInitialized()) {
         return BlockedReason::kRecorderUnavailable;
     }
-    if (transcription_service::GetSnapshot().request_in_flight) {
+    // Any other take is queued while a transcription runs; only a topic take (it becomes the
+    // topic name as soon as its transcript lands) waits for the transcriber.
+    if (context.origin == Origin::kTopic &&
+        transcription_service::GetSnapshot().request_in_flight) {
         return BlockedReason::kTranscriptionInFlight;
     }
     return BlockedReason::kNone;
@@ -233,7 +240,10 @@ void ResetToIdleLocked()
     s_snapshot.last_error_code.clear();
     s_snapshot.last_error_message.clear();
     s_snapshot.last_status_message = kIdleStatus;
-    s_pending_recording_id.clear();
+    if (!s_live_transcribing) {
+        // A take still with the transcriber keeps its id, so its transcript is attached.
+        s_pending_recording_id.clear();
+    }
     // Invalidate any cue callback still in flight, so a late result cannot resurrect a
     // session that was just cancelled.
     ++s_cue_token;
@@ -520,6 +530,7 @@ bool BeginArchivedTranscription(const std::string& recording_id)
     if (transcription_service::BeginTranscription(clip)) {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_snapshot.phase = Phase::kTranscribing;
+        s_live_transcribing = true;
         s_snapshot.request_in_flight = true;
         s_snapshot.last_status_message = kTranscribingStatus;
         s_snapshot.last_error_code.clear();
@@ -551,9 +562,9 @@ bool HandlePowerPressDown(const Context& context)
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         // No new take while the previous one is still being cued or resolved.
+        // A take still transcribing does not block: the next one is queued.
         if (s_snapshot.phase == Phase::kStartCue || s_snapshot.phase == Phase::kStopCue ||
-            s_snapshot.phase == Phase::kAwaitingTagSelection ||
-            s_snapshot.phase == Phase::kTranscribing) {
+            s_snapshot.phase == Phase::kAwaitingTagSelection) {
             return false;
         }
 
@@ -769,16 +780,20 @@ bool SubmitTagSelection(int selected_index)
 
     recording_archive_service::SaveOptions options = {};
     options.tag = kTagOptions[static_cast<size_t>(selected_index)].tag;
+    // Another take is still being transcribed (live or by the retry queue): save this one as
+    // pending; the queue transcribes it right after.
+    bool transcriber_busy = transcription_service::GetSnapshot().request_in_flight;
+    recording_auto_file::Mode file_mode = recording_auto_file::Mode::kFixed;
     {
         // A tag picked in the "Save to" popup is final; an automatic save is filed by the AI.
         std::lock_guard<std::mutex> lock(s_mutex);
-        s_pending_file_mode = s_next_file_mode;
-        s_pending_file_tag = options.tag;
+        transcriber_busy = transcriber_busy || s_live_transcribing;
+        file_mode = s_next_file_mode;
         s_next_file_mode = recording_auto_file::Mode::kFixed;
     }
     const bool gemini_ready = s_network_connected.load(std::memory_order_relaxed) &&
                               gemini_service::GetSnapshot().runtime.ready;
-    options.pending_transcription = !gemini_ready;
+    options.pending_transcription = !gemini_ready || transcriber_busy;
     ESP_LOGI(kTag,
              "Starting archive save: tag=%s samples=%u duration_ms=%lu",
              recording_archive_service::TagName(options.tag),
@@ -796,7 +811,7 @@ bool SubmitTagSelection(int selected_index)
              save_result.metadata_path.empty() ? "<none>" : save_result.metadata_path.c_str(),
              save_result.error_code.empty() ? "<none>" : save_result.error_code.c_str());
 
-    const bool should_transcribe = save_result.clip_saved && gemini_ready;
+    const bool should_transcribe = save_result.clip_saved && gemini_ready && !transcriber_busy;
     ESP_LOGI(kTag,
              "Transcription decision: clip_saved=%d gemini_ready=%d should_transcribe=%d",
              save_result.clip_saved ? 1 : 0,
@@ -810,13 +825,20 @@ bool SubmitTagSelection(int selected_index)
         s_snapshot.last_saved_recording_id = save_result.recording_id;
         s_snapshot.last_saved_recording_path = save_result.recording_path;
         s_snapshot.last_saved_transcript_path = save_result.transcript_path;
-        s_pending_recording_id = save_result.recording_id;
+        if (should_transcribe) {
+            // Only the take transcribed live owns the pending slot; a queued one must not
+            // take it from the take still in flight.
+            s_pending_recording_id = save_result.recording_id;
+            s_pending_file_mode = file_mode;
+            s_pending_file_tag = options.tag;
+        }
     }
 
     if (should_transcribe && transcription_service::BeginTranscription(clip)) {
         recording_service::DiscardClip();
         std::lock_guard<std::mutex> lock(s_mutex);
         s_snapshot.phase = Phase::kTranscribing;
+        s_live_transcribing = true;
         s_snapshot.request_in_flight = true;
         s_snapshot.last_status_message = kTranscribingStatus;
         s_snapshot.last_error_code.clear();
@@ -837,7 +859,9 @@ bool SubmitTagSelection(int selected_index)
         s_snapshot.request_in_flight = false;
         s_snapshot.phase = save_result.clip_saved ? Phase::kComplete : Phase::kFailed;
         s_snapshot.last_status_message = save_result.clip_saved
-                                             ? kSavedWithoutTranscriptStatus
+                                             ? (gemini_ready && transcriber_busy
+                                                    ? kQueuedStatus
+                                                    : kSavedWithoutTranscriptStatus)
                                              : (save_result.status_message.empty()
                                                     ? "Save failed"
                                                     : save_result.status_message);
@@ -939,8 +963,9 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_snapshot.request_in_flight = event.snapshot.request_in_flight;
-        if (s_snapshot.phase == Phase::kTranscribing && !event.snapshot.request_in_flight &&
+        if (s_live_transcribing && !event.snapshot.request_in_flight &&
             !event.snapshot.last_transcript.empty() && !s_pending_recording_id.empty()) {
+            s_live_transcribing = false;
             should_attach_transcript = true;
             pending_recording_id = s_pending_recording_id;
             transcript_text = event.snapshot.last_transcript;
@@ -976,6 +1001,12 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
                                                                        save_result.error_message);
         }
         std::lock_guard<std::mutex> lock(s_mutex);
+        s_pending_recording_id.clear();
+        if (s_snapshot.phase != Phase::kTranscribing) {
+            // A newer take is already under way: leave its state alone.
+            NotifyLocked();
+            return;
+        }
         s_snapshot.transcript_saved = save_result.transcript_saved;
         s_snapshot.last_saved_transcript_path = save_result.transcript_path;
         s_snapshot.last_transcript = transcript_text;
@@ -1001,6 +1032,15 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
     std::string failure_message;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_live_transcribing && !event.snapshot.request_in_flight) {
+            s_live_transcribing = false;
+            transcription_failed = !s_pending_recording_id.empty();
+            failed_recording_id = s_pending_recording_id;
+            failure_message = event.snapshot.last_error_message.empty()
+                                  ? std::string("Transcription failed")
+                                  : event.snapshot.last_error_message;
+            s_pending_recording_id.clear();
+        }
         if (s_snapshot.phase == Phase::kTranscribing && !event.snapshot.request_in_flight) {
             s_snapshot.phase = s_snapshot.clip_saved ? Phase::kComplete : Phase::kFailed;
             s_snapshot.last_status_message = s_snapshot.clip_saved
@@ -1008,12 +1048,6 @@ void HandleTranscriptionEvent(const transcription_service::Event& event)
                                                  : "Transcription failed";
             s_snapshot.last_error_code = event.snapshot.last_error_code;
             s_snapshot.last_error_message = event.snapshot.last_error_message;
-            transcription_failed = !s_pending_recording_id.empty();
-            failed_recording_id = s_pending_recording_id;
-            failure_message = event.snapshot.last_error_message.empty()
-                                  ? s_snapshot.last_status_message
-                                  : event.snapshot.last_error_message;
-            s_pending_recording_id.clear();
         }
         NotifyLocked();
     }

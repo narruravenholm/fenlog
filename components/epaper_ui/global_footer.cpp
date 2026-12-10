@@ -8,6 +8,7 @@
 #include "epaper_ui/layout_grid.h"
 #include "epaper_ui/mic_status.h"
 #include "project_assets.h"
+#include "render_utils.h"
 
 namespace epaper_ui {
 namespace {
@@ -265,6 +266,19 @@ void DrawGlobalFooter(uint8_t* framebuffer,
                        button_cell.y + std::max(0, (button_cell.height - button_style.size) / 2),
                        {.asset = ResolveButtonIcon(*button), .selected = button->selected},
                        button_style);
+        if (button->disabled && !button->selected) {
+            // Grey: clear every other pixel of the icon (the same checkerboard as grey text).
+            const int top =
+                button_cell.y + std::max(0, (button_cell.height - button_style.size) / 2);
+            for (int py = top; py < top + button_style.size; ++py) {
+                for (int px = cursor_x; px < cursor_x + button_style.size; ++px) {
+                    if (((px + py) & 1) != 0) {
+                        DrawPortraitPixel(framebuffer, raw_width, raw_height, portrait_width,
+                                          portrait_height, px, py, false);
+                    }
+                }
+            }
+        }
 
         if (button->shows_badge && !button->badge_text.empty()) {
             const BadgeState badge = {.label_text = button->badge_text, .inverse = false};

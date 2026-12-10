@@ -1,4 +1,5 @@
 #include "shopping_page_coordinator.h"
+#include "feature_flags.h"
 
 #include <algorithm>
 #include <cctype>
@@ -74,9 +75,12 @@ std::vector<ShoppingPageCoordinator::TimelineGroup> ShoppingPageCoordinator::Bui
         return EntryUnixSeconds(*a) > EntryUnixSeconds(*b);
     });
 
+    // Gemini only: no categories (the AI sorts them on a server), one plain list, no header.
+    const bool categorized = feature_flags::ServerConnected();
     for (const RecordingEntry* entry_ptr : sorted) {
         const RecordingEntry& entry = *entry_ptr;
-        const std::string category = CategoryName(entry.metadata.topic_ids, topics);
+        const std::string category =
+            categorized ? CategoryName(entry.metadata.topic_ids, topics) : std::string("all");
         int group_index = -1;
         for (size_t index = 0; index < groups.size(); ++index) {
             if (groups[index].date_key == category) {
@@ -86,7 +90,7 @@ std::vector<ShoppingPageCoordinator::TimelineGroup> ShoppingPageCoordinator::Bui
         }
         if (group_index < 0) {
             // Section headers are caps in the design.
-            std::string label = category;
+            std::string label = categorized ? category : std::string();
             std::transform(label.begin(), label.end(), label.begin(),
                            [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
             groups.push_back({category, label, {}});
@@ -110,7 +114,7 @@ std::vector<ShoppingPageCoordinator::TimelineGroup> ShoppingPageCoordinator::Bui
     }
 
     if (groups.empty()) {
-        groups.push_back({"all", "ALL", {}});
+        groups.push_back({"all", categorized ? "ALL" : "", {}});
     }
     return groups;
 }

@@ -14,6 +14,8 @@
 #include "todos_page_coordinator.h"
 #include "timeline_format.h"
 #include "todo_schedule.h"
+#include "topic_edit_runtime.h"
+#include "topic_service.h"
 #include "ui_refresh_runtime.h"
 
 namespace todos_page_runtime {
@@ -24,7 +26,7 @@ constexpr int kItemIndexBits = 16;
 constexpr int32_t kItemIndexMask = (1 << kItemIndexBits) - 1;
 
 enum class ItemAction : uint8_t {
-    kViewDetails,
+    kEditTopics,
     kFollowUp,
     kComplete,
     kToggleAlarm,
@@ -53,6 +55,7 @@ struct SelectedEntrySnapshot {
     bool alarm_enabled = false;
     bool alarm_loud = true;
     int alarm_minutes = -1;
+    std::vector<std::string> topic_ids = {};
 };
 
 std::mutex s_mutex;
@@ -100,6 +103,7 @@ SelectedEntrySnapshot SnapshotOf(const TodosPageCoordinator::TimelineEntry& entr
         .alarm_enabled = entry.alarm_enabled,
         .alarm_loud = entry.alarm_loud,
         .alarm_minutes = entry.alarm_minutes,
+        .topic_ids = entry.topic_ids,
     };
 }
 
@@ -459,7 +463,7 @@ bool ShowItemActionsModal()
             if (!entry->planned_date.empty()) {
                 AddAction(&modal, "Change day", ItemAction::kSetDayMenu);
             }
-            AddAction(&modal, "View details", ItemAction::kViewDetails);
+            AddAction(&modal, "Edit topics", ItemAction::kEditTopics);
             AddAction(&modal, "Delete", ItemAction::kDelete);
             AddAction(&modal, "Close", ItemAction::kClose);
         }
@@ -542,11 +546,10 @@ bool HandleItemActionSelection(int selected_index)
     // app_shell's archive handler re-syncs the on-screen page (this one) -- syncing here too would
     // repeat a full ListRecordings and repaint identical data.
     switch (action) {
-        case ItemAction::kViewDetails: {
-            std::lock_guard<std::mutex> lock(s_mutex);
-            s_pending_view_details_id = entry.recording_id;
+        case ItemAction::kEditTopics:
+            (void)topic_edit_runtime::Show(entry.recording_id, entry.topic_ids,
+                                           topic_service::Section::kTodos);
             break;
-        }
         case ItemAction::kFollowUp: {
             const bool next_follow_up = !entry.follow_up;
             SetEntryFollowUpState(entry.recording_id, next_follow_up, false);

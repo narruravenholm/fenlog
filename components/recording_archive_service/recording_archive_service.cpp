@@ -1830,6 +1830,12 @@ bool SetRecordingTopics(const std::string& recording_id, const std::vector<std::
     context.set_topic_ids = true;
     context.topic_ids = topic_ids;
     (void)storage_service::RunWithMountedFilesystem(MutateMetadataOnMountedFilesystem, &context);
+    if (context.applied) {
+        // Notify subscribers, so the open page shows the new tag chip at once.
+        (void)Refresh();
+    } else {
+        ESP_LOGW(kTag, "Set topics failed for %s", recording_id.c_str());
+    }
     return context.applied;
 }
 

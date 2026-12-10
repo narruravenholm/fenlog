@@ -55,15 +55,16 @@ void NotifyLocked()
 // the sole serialization point.
 bool RetryOne(const std::string& recording_id)
 {
-    if (transcription_service::GetSnapshot().request_in_flight) {
-        // Something else already holds the single transcription slot (most likely a live
-        // recording session). Treat this as the note's one automatic attempt failing; the
-        // manual "Transcribe" button remains available afterward.
-        ESP_LOGW(kTag, "Skipping retry for %s: transcription service busy", recording_id.c_str());
-        recording_archive_service::ClearPendingTranscription(recording_id);
-        recording_archive_service::SaveTranscriptionFailure(
-            recording_id, "Transcription was busy with another request");
-        return false;
+    // Something else holds the single transcription slot (most likely a live take): wait for
+    // it -- recordings are a queue, each one gets its turn.
+    const int64_t busy_deadline_us = esp_timer_get_time() + kItemTimeoutUs;
+    while (transcription_service::GetSnapshot().request_in_flight) {
+        if (esp_timer_get_time() > busy_deadline_us) {
+            ESP_LOGW(kTag, "Retry for %s: transcriber still busy, left pending",
+                     recording_id.c_str());
+            return false;  // stays pending; the next trigger tries again
+        }
+        vTaskDelay(pdMS_TO_TICKS(kPollIntervalMs));
     }
 
     recording_service::RecordedClipPtr clip = recording_archive_service::LoadClip(recording_id);
@@ -138,11 +139,15 @@ void RunTranscriptionRetryJob()
     int attempted = 0;
     int succeeded = 0;
     int failed = 0;
-    if (status == ESP_OK) {
-        for (const auto& entry : entries) {
+    // Takes recorded while the batch runs are pending too: keep going until a pass finds none.
+    std::vector<recording_archive_service::RecordingEntry> list = entries;
+    for (int pass = 0; pass < 8 && status == ESP_OK; ++pass) {
+        int pass_attempted = 0;
+        for (const auto& entry : list) {
             if (!entry.metadata.pending_transcription) {
                 continue;
             }
+            pass_attempted++;
             attempted++;
             if (RetryOne(entry.recording_id)) {
                 succeeded++;
@@ -150,7 +155,13 @@ void RunTranscriptionRetryJob()
                 failed++;
             }
         }
-    } else {
+        if (pass_attempted == 0 ||
+            recording_archive_service::GetSnapshot().pending_transcription_count == 0) {
+            break;
+        }
+        list = recording_archive_service::ListRecordings(&status);
+    }
+    if (status != ESP_OK) {
         ESP_LOGW(kTag, "Retry batch aborted: archive listing failed (%s)", esp_err_to_name(status));
     }
 

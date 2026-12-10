@@ -153,13 +153,10 @@ std::string FitLabelText(design::TypographyRole role, const std::string& text, i
 
 bool ShouldDrawBlackForTone(int x, int y, uint8_t tone);
 
-// Grey text (secondary labels, section titles): a 50 % checkerboard breaks thin glyph strokes
-// apart on e-paper, so text uses 75 % coverage -- still visibly lighter than black, but legible.
+// Grey text uses the same alternating checkerboard as fills (a denser 75 % pattern was tried and
+// read as doubled lines).
 bool ShouldDrawTextBlack(int x, int y, uint8_t tone)
 {
-    if (tone > design::color::kGray1 && tone <= design::color::kGray2) {
-        return ((x + y) & 3) != 0;
-    }
     return ShouldDrawBlackForTone(x, y, tone);
 }
 

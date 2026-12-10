@@ -186,6 +186,7 @@ std::vector<TodosPageCoordinator::TimelineGroup> TodosPageCoordinator::BuildGrou
         timeline_entry.alarm_minutes = entry.metadata.alarm_minutes;
         timeline_entry.alarm_enabled = entry.metadata.alarm_enabled;
         timeline_entry.alarm_loud = entry.metadata.alarm_loud;
+        timeline_entry.topic_ids = entry.metadata.topic_ids;
 
         epaper_ui::ListItemState& item = timeline_entry.item;
         const bool shows_alarm = !archive_view && entry.metadata.alarm_enabled &&

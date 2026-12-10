@@ -184,6 +184,9 @@ void DetailsPageCoordinator::ApplyEntry(const RecordingEntry& entry)
     transcript_text_ = transcript;
     last_transcription_error_ = entry.metadata.last_transcription_error;
     topic_ids_ = entry.metadata.topic_ids;
+    topic_section_ = entry.metadata.tag == recording_archive_service::RecordingTag::kTask ? topic_service::Section::kTodos
+                     : entry.metadata.tag == recording_archive_service::RecordingTag::kShopping ? topic_service::Section::kShopping
+                                                                     : topic_service::Section::kNotes;
     // "Details" (this page's own fallback title) when there's no date at all, rather than
     // timeline_format::FormatDateLabel's own "Today" fallback for that case.
     title_text_ = entry.metadata.created_local_date.empty()

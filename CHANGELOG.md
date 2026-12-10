@@ -18,8 +18,13 @@ via `git log`, not backfilled here.
   bottom); topic pages get an Info button; hub note fits Gemini-only mode.
 - Every popup has Close and closes with the back gesture; Edit topics says
   "Close". Back works on all Settings subpages.
-- Grey text is darker (75 % dither); Settings section titles are black;
-  focused note times are black.
+- Settings section titles are black; focused note times are black.
+- Recordings queue: a new take no longer waits for the previous
+  transcription; it is saved and transcribed right after.
+- Edit topics lists only the topics of that list and saves on Close/back
+  (the page updates at once); Todos get Edit topics instead of View details.
+- The Close row of every popup has the X icon.
+- Shopping without a server: one unsorted list, Tag button greyed out.
 - Page changes do one clean light/dark flash (fast waveform) instead of
   several; the ghosting flush uses the fast waveform too.
 - Time zone shows "Central Europe" (no underscore); the 24h switch applies

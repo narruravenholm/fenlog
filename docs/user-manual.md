@@ -113,7 +113,7 @@ This is the core interaction:
 4. **Where it goes** depends on the screen you recorded on:
    - **Notes, Todos or Shopping** — it is saved right there and stays
      there. A todo lands under **Unsorted**; pick **Set day** to plan it.
-     Shopping items land under **Other**. (With a Fenlog server the AI also
+     Shopping items join the list unsorted. (With a Fenlog server the AI also
      moves takes that clearly belong elsewhere and reads the day and time
      from what you said.)
    - **Home** — a **Save to** popup asks: **Note**, **Todo**, **Shopping** or
@@ -125,6 +125,10 @@ This is the core interaction:
    recording in the background (a brief "Transcribing recording..."
    message). Without a key, a simple word rule sorts recordings started outside a
    list ("remind me", "ich muss" → Todo; "buy", "einkaufen" → Shopping).
+
+**Record as often as you like**, on any screen: while one take is still
+being transcribed, the next one is saved and transcribed right after it
+("Saved - transcribes next").
 
 **If you're offline when you record**, the clip still saves to the SD
 card — it just gets marked as pending. The moment Fenlog reconnects to
@@ -180,13 +184,13 @@ screen:
 
 | Action | Notes | Todos | Follow-up |
 |---|:---:|:---:|:---:|
-| View details | — | ✓ | ✓ |
+| View details | — | — | ✓ |
 | Follow up / Remove follow-up | ✓ | ✓ | — |
 | Turn to task | ✓ | — | — |
 | Complete / Mark not done | — | ✓ | — |
 | Set day / Change day | — | ✓ | — |
 | Alarm on / Alarm off *(todos with a time)* | — | ✓ | — |
-| Edit topics | ✓ | — | — |
+| Edit topics | ✓ | ✓ | — |
 | Complete / Mark incomplete | — | ✓ | — |
 | Complete follow-up | — | — | ✓ |
 | Restore / Delete now *(archived todos)* | — | ✓ | — |
@@ -263,7 +267,8 @@ AI (or you) can sort them; items without one land under OTHER.
 - Open a category, then press an item to **tick it off**. Ticked items turn
   grey, move to the bottom and are deleted after a day.
 - The footer has Home, **Tag** (edit the categories) and **Info**
-  ("How Shopping works").
+  ("How Shopping works"). Without a Fenlog server the list has no
+  categories and the Tag button is greyed out.
 
 ## Viewing a recording's details
 
@@ -271,7 +276,9 @@ AI (or you) can sort them; items without one land under OTHER.
 it's long — select the scroll area and tilt the rocker to move through it
 in 10% steps. Below that:
 
-- **Edit topics** opens a checklist of your [topics](#topics) — select
+- **Edit topics** opens a checklist of the [topics](#topics) of that list
+  (Notes, Todos or Shopping); it saves when you pick **Close** or use the
+  back gesture — select
   one to check or uncheck it, then select **Done** to save. Multiple
   topics can be checked at once.
 - **Back** returns you to wherever you came from.

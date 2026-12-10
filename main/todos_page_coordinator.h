@@ -44,6 +44,7 @@ public:
         int alarm_minutes = -1;
         bool alarm_enabled = false;
         bool alarm_loud = true;
+        std::vector<std::string> topic_ids = {};
     };
     using TimelineGroup = TimelineGroupFocus<TimelineEntry>::Group;
 
