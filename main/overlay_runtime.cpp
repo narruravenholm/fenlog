@@ -605,6 +605,12 @@ bool IsInputCaptured()
            (s_toast_state.visible && s_toast_state.show_close_button);
 }
 
+bool IsToastVisible()
+{
+    std::lock_guard<std::mutex> lock(s_state_mutex);
+    return s_toast_state.visible;
+}
+
 bool IsSelectModalVisible()
 {
     std::lock_guard<std::mutex> lock(s_state_mutex);

@@ -36,6 +36,7 @@ bool IsKeyboardVisible();
 bool IsStickyNoteVisible();
 bool IsShutdownPending();
 bool IsInputCaptured();
+bool IsToastVisible();
 
 esp_err_t ShowShutdownModal();
 esp_err_t DismissShutdownModal();

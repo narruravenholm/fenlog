@@ -78,6 +78,8 @@ via `git log`, not backfilled here.
 
 ### Fixed
 
+- A take recorded on the lock screen puts the display back to sleep as soon
+  as it is saved and transcribed, instead of after 3 minutes.
 - Leaving USB (OTG) mode hands the USB port back to the serial console: the
   computer no longer keeps showing the card as a drive, and the COM port
   returns without a reboot.

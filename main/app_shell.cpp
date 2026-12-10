@@ -1313,6 +1313,62 @@ void HandleTranscriptionEvent(const transcription_service::Event& event, void*)
     }
 }
 
+// A take recorded on the lock screen wakes the display. Once the take is done and its toast
+// has cleared, put the display back to sleep straight away (as locking does) instead of
+// waiting out the 3-minute inactivity timer. Polls once a second until the screen is quiet.
+constexpr uint64_t kLockedTakeSleepPollUs = 1000 * 1000;
+constexpr int kLockedTakeSleepMaxPolls = 30;
+esp_timer_handle_t s_locked_take_sleep_timer = nullptr;
+std::atomic<int> s_locked_take_sleep_polls{0};
+
+bool RecordingPhaseIsTerminal(recording_session_service::Phase phase)
+{
+    return phase == recording_session_service::Phase::kIdle ||
+           phase == recording_session_service::Phase::kComplete ||
+           phase == recording_session_service::Phase::kFailed;
+}
+
+void LockedTakeSleepTimerCallback(void*)
+{
+    if (!lock_screen_runtime::IsActive()) {
+        return;
+    }
+    const bool busy = overlay_runtime::IsToastVisible() ||
+                      display_service::IsRefreshInProgress() ||
+                      !RecordingPhaseIsTerminal(recording_session_service::GetSnapshot().phase);
+    if (busy) {
+        if (s_locked_take_sleep_polls.fetch_add(1) < kLockedTakeSleepMaxPolls) {
+            (void)esp_timer_start_once(s_locked_take_sleep_timer, kLockedTakeSleepPollUs);
+        }
+        return;
+    }
+    if (device_sleep_service::ForceDisplaySleep()) {
+        ESP_LOGI(kTag, "Locked take done: display back to sleep");
+    }
+}
+
+void ScheduleSleepAfterLockedTake()
+{
+    if (!lock_screen_runtime::IsActive()) {
+        return;
+    }
+    if (s_locked_take_sleep_timer == nullptr) {
+        const esp_timer_create_args_t args = {
+            .callback = &LockedTakeSleepTimerCallback,
+            .arg = nullptr,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "locked_take_sleep",
+            .skip_unhandled_events = true,
+        };
+        if (esp_timer_create(&args, &s_locked_take_sleep_timer) != ESP_OK) {
+            return;
+        }
+    }
+    s_locked_take_sleep_polls.store(0);
+    (void)esp_timer_stop(s_locked_take_sleep_timer);
+    (void)esp_timer_start_once(s_locked_take_sleep_timer, kLockedTakeSleepPollUs);
+}
+
 void HandleRecordingSessionEvent(const recording_session_service::Event& event, void*)
 {
     ESP_LOGI(kTag,
@@ -1411,6 +1467,7 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
                 ESP_LOGW(kTag, "Show recording completion toast failed: %s",
                          esp_err_to_name(err));
             }
+            ScheduleSleepAfterLockedTake();
             // A saved transcript flips the recording's has_transcript flag, which fires an archive
             // event; HandleRecordingArchiveEvent re-syncs whichever page is on screen (so the card
             // swaps "Transcribing..." for the transcript). No page-specific reload is needed here.
@@ -1427,6 +1484,7 @@ void HandleRecordingSessionEvent(const recording_session_service::Event& event, 
                 ESP_LOGW(kTag, "Show recording failure toast failed: %s",
                          esp_err_to_name(err));
             }
+            ScheduleSleepAfterLockedTake();
             break;
         }
         // kStartCue/kStopCue own their own audio, and kRecording is now reached only after
